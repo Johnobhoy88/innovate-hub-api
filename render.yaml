@@ -1,0 +1,36 @@
+# Render Infrastructure as Code
+# https://render.com/docs/infrastructure-as-code
+
+services:
+  - type: web
+    name: innovate-hub-api
+    env: node
+    plan: free
+    region: oregon
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        sync: false  # Set manually in Render dashboard - REQUIRED
+      - key: JWT_EXPIRES_IN
+        value: 7d
+      - key: CORS_ORIGINS
+        sync: false  # Set to your WeWeb domain - REQUIRED
+      - key: DATABASE_PATH
+        value: /data/innovate-hub.db
+      - key: UPLOAD_PATH
+        value: /data/uploads
+      - key: MAX_FILE_SIZE
+        value: 10485760
+      - key: WS_PING_INTERVAL
+        value: 25000
+      - key: WS_PING_TIMEOUT
+        value: 5000
+    disk:
+      name: innovate-hub-data
+      mountPath: /data
+      sizeGB: 1
