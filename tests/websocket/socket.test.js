@@ -24,30 +24,25 @@ describe('WebSocket Messaging & File Events', () => {
     db = database.db;
 
     // Create lead and upgrade role
-    await request(app)
-      .post('/api/v1/auth/register')
-      .send({
-        email: 'ws-lead@test.com',
-        password: 'password123',
-        first_name: 'Lead',
-        last_name: 'Socket'
-      });
-    db.prepare("UPDATE users SET role = 'team_lead' WHERE email = ?")
-      .run('ws-lead@test.com');
+    await request(app).post('/api/v1/auth/register').send({
+      email: 'ws-lead@test.com',
+      password: 'password123',
+      first_name: 'Lead',
+      last_name: 'Socket',
+    });
+    db.prepare("UPDATE users SET role = 'team_lead' WHERE email = ?").run('ws-lead@test.com');
     let res = await request(app)
       .post('/api/v1/auth/login')
       .send({ email: 'ws-lead@test.com', password: 'password123' });
     leadToken = res.body.data.token;
 
     // Create member
-    res = await request(app)
-      .post('/api/v1/auth/register')
-      .send({
-        email: 'ws-member@test.com',
-        password: 'password123',
-        first_name: 'Member',
-        last_name: 'Socket'
-      });
+    res = await request(app).post('/api/v1/auth/register').send({
+      email: 'ws-member@test.com',
+      password: 'password123',
+      first_name: 'Member',
+      last_name: 'Socket',
+    });
     memberToken = res.body.data.token;
     const memberId = res.body.data.user.id;
 
@@ -67,11 +62,11 @@ describe('WebSocket Messaging & File Events', () => {
     // Connect sockets
     leadSocket = new Client(`http://localhost:${port}`, {
       auth: { token: leadToken },
-      transports: ['websocket']
+      transports: ['websocket'],
     });
     memberSocket = new Client(`http://localhost:${port}`, {
       auth: { token: memberToken },
-      transports: ['websocket']
+      transports: ['websocket'],
     });
 
     await Promise.all([
@@ -82,7 +77,7 @@ describe('WebSocket Messaging & File Events', () => {
       new Promise((resolve, reject) => {
         memberSocket.on('connect', resolve);
         memberSocket.on('connect_error', reject);
-      })
+      }),
     ]);
 
     // Join project room
@@ -96,18 +91,22 @@ describe('WebSocket Messaging & File Events', () => {
         memberSocket.once('project:joined', resolve);
         memberSocket.emit('project:join', { projectId });
         setTimeout(() => reject(new Error('Member join timeout')), 3000);
-      })
+      }),
     ]);
   });
 
   afterAll(async () => {
-    if (leadSocket?.connected) {leadSocket.disconnect();}
-    if (memberSocket?.connected) {memberSocket.disconnect();}
+    if (leadSocket?.connected) {
+      leadSocket.disconnect();
+    }
+    if (memberSocket?.connected) {
+      memberSocket.disconnect();
+    }
     if (ioRef) {
       ioRef.close();
     }
     if (serverRef?.listening) {
-      await new Promise((resolve) => serverRef.close(resolve));
+      await new Promise(resolve => serverRef.close(resolve));
     }
     await stopServer();
     if (db) {
@@ -121,7 +120,7 @@ describe('WebSocket Messaging & File Events', () => {
   });
 
   it('broadcasts messages to project room members', async () => {
-    const receivedByLead = new Promise((resolve) => {
+    const receivedByLead = new Promise(resolve => {
       leadSocket.once('message:new', resolve);
     });
 
@@ -135,14 +134,12 @@ describe('WebSocket Messaging & File Events', () => {
 
   it('rejects project join for non-members', async () => {
     // outsider user
-    await request(app)
-      .post('/api/v1/auth/register')
-      .send({
-        email: 'ws-outsider@test.com',
-        password: 'password123',
-        first_name: 'Out',
-        last_name: 'Sider'
-      });
+    await request(app).post('/api/v1/auth/register').send({
+      email: 'ws-outsider@test.com',
+      password: 'password123',
+      first_name: 'Out',
+      last_name: 'Sider',
+    });
     const outsiderLogin = await request(app)
       .post('/api/v1/auth/login')
       .send({ email: 'ws-outsider@test.com', password: 'password123' });
@@ -150,7 +147,7 @@ describe('WebSocket Messaging & File Events', () => {
 
     const outsiderSocket = new Client(`http://localhost:${port}`, {
       auth: { token: outsiderToken },
-      transports: ['websocket']
+      transports: ['websocket'],
     });
 
     await new Promise((resolve, reject) => {
@@ -221,14 +218,12 @@ describe('WebSocket Messaging & File Events', () => {
 
   it('handles project:leave event', async () => {
     // Create another user to test leave
-    await request(app)
-      .post('/api/v1/auth/register')
-      .send({
-        email: 'ws-leaver@test.com',
-        password: 'password123',
-        first_name: 'Leaver',
-        last_name: 'Socket'
-      });
+    await request(app).post('/api/v1/auth/register').send({
+      email: 'ws-leaver@test.com',
+      password: 'password123',
+      first_name: 'Leaver',
+      last_name: 'Socket',
+    });
     const leaverLogin = await request(app)
       .post('/api/v1/auth/login')
       .send({ email: 'ws-leaver@test.com', password: 'password123' });
@@ -244,7 +239,7 @@ describe('WebSocket Messaging & File Events', () => {
     // Connect socket
     const leaverSocket = new Client(`http://localhost:${port}`, {
       auth: { token: leaverToken },
-      transports: ['websocket']
+      transports: ['websocket'],
     });
 
     await new Promise((resolve, reject) => {
@@ -284,14 +279,12 @@ describe('WebSocket Messaging & File Events', () => {
 
   it('rejects message send when not in room', async () => {
     // Create socket that won't join the room
-    await request(app)
-      .post('/api/v1/auth/register')
-      .send({
-        email: 'ws-noroom@test.com',
-        password: 'password123',
-        first_name: 'NoRoom',
-        last_name: 'Socket'
-      });
+    await request(app).post('/api/v1/auth/register').send({
+      email: 'ws-noroom@test.com',
+      password: 'password123',
+      first_name: 'NoRoom',
+      last_name: 'Socket',
+    });
     const noRoomLogin = await request(app)
       .post('/api/v1/auth/login')
       .send({ email: 'ws-noroom@test.com', password: 'password123' });
@@ -306,7 +299,7 @@ describe('WebSocket Messaging & File Events', () => {
 
     const noRoomSocket = new Client(`http://localhost:${port}`, {
       auth: { token: noRoomToken },
-      transports: ['websocket']
+      transports: ['websocket'],
     });
 
     await new Promise((resolve, reject) => {
@@ -328,10 +321,10 @@ describe('WebSocket Messaging & File Events', () => {
   it('rejects connection with invalid token', async () => {
     const invalidSocket = new Client(`http://localhost:${port}`, {
       auth: { token: 'invalid-token-here' },
-      transports: ['websocket']
+      transports: ['websocket'],
     });
 
-    const error = await new Promise((resolve) => {
+    const error = await new Promise(resolve => {
       invalidSocket.on('connect_error', resolve);
       invalidSocket.on('connect', () => resolve(null));
     });
@@ -344,10 +337,10 @@ describe('WebSocket Messaging & File Events', () => {
   it('rejects connection without token', async () => {
     const noTokenSocket = new Client(`http://localhost:${port}`, {
       auth: {},
-      transports: ['websocket']
+      transports: ['websocket'],
     });
 
-    const error = await new Promise((resolve) => {
+    const error = await new Promise(resolve => {
       noTokenSocket.on('connect_error', resolve);
       noTokenSocket.on('connect', () => resolve(null));
     });
@@ -359,14 +352,12 @@ describe('WebSocket Messaging & File Events', () => {
 
   it('notifies room when user joins', async () => {
     // Create joiner user
-    await request(app)
-      .post('/api/v1/auth/register')
-      .send({
-        email: 'ws-joiner@test.com',
-        password: 'password123',
-        first_name: 'Joiner',
-        last_name: 'Socket'
-      });
+    await request(app).post('/api/v1/auth/register').send({
+      email: 'ws-joiner@test.com',
+      password: 'password123',
+      first_name: 'Joiner',
+      last_name: 'Socket',
+    });
     const joinerLogin = await request(app)
       .post('/api/v1/auth/login')
       .send({ email: 'ws-joiner@test.com', password: 'password123' });
@@ -388,7 +379,7 @@ describe('WebSocket Messaging & File Events', () => {
     // Connect and join
     const joinerSocket = new Client(`http://localhost:${port}`, {
       auth: { token: joinerToken },
-      transports: ['websocket']
+      transports: ['websocket'],
     });
 
     await new Promise((resolve, reject) => {

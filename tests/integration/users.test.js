@@ -14,22 +14,18 @@ describe('Users API', () => {
 
     // 1. Create users
     // User 1: Team Lead
-    await request(app)
-      .post('/api/v1/auth/register')
-      .send({
-        email: 'lead-users@test.com',
-        password: 'password123',
-        first_name: 'Lead',
-        last_name: 'User'
-      });
-    
+    await request(app).post('/api/v1/auth/register').send({
+      email: 'lead-users@test.com',
+      password: 'password123',
+      first_name: 'Lead',
+      last_name: 'User',
+    });
+
     // Login to get token and ID
-    const loginLead = await request(app)
-      .post('/api/v1/auth/login')
-      .send({
-        email: 'lead-users@test.com',
-        password: 'password123'
-      });
+    const loginLead = await request(app).post('/api/v1/auth/login').send({
+      email: 'lead-users@test.com',
+      password: 'password123',
+    });
     teamLeadToken = loginLead.body.data.token;
     user1Id = loginLead.body.data.user.id;
 
@@ -37,41 +33,33 @@ describe('Users API', () => {
     database.db.prepare("UPDATE users SET role = 'team_lead' WHERE id = ?").run(user1Id);
 
     // User 2: Member
-    const _registerMember = await request(app)
-      .post('/api/v1/auth/register')
-      .send({
-        email: 'member-users@test.com',
-        password: 'password123',
-        first_name: 'Member',
-        last_name: 'One'
-      });
-    
+    const _registerMember = await request(app).post('/api/v1/auth/register').send({
+      email: 'member-users@test.com',
+      password: 'password123',
+      first_name: 'Member',
+      last_name: 'One',
+    });
+
     // Login to get token and ID
-    const loginMember = await request(app)
-      .post('/api/v1/auth/login')
-      .send({
-        email: 'member-users@test.com',
-        password: 'password123'
-      });
+    const loginMember = await request(app).post('/api/v1/auth/login').send({
+      email: 'member-users@test.com',
+      password: 'password123',
+    });
     memberToken = loginMember.body.data.token;
     user2Id = loginMember.body.data.user.id;
 
     // User 3: Another Member (for search/list tests)
-    const _registerMember2 = await request(app)
-      .post('/api/v1/auth/register')
-      .send({
-        email: 'search-target@test.com',
-        password: 'password123',
-        first_name: 'Search',
-        last_name: 'Target'
-      });
+    const _registerMember2 = await request(app).post('/api/v1/auth/register').send({
+      email: 'search-target@test.com',
+      password: 'password123',
+      first_name: 'Search',
+      last_name: 'Target',
+    });
     // We don't need a token for user 3, just their ID
-    const loginMember2 = await request(app)
-      .post('/api/v1/auth/login')
-      .send({
-        email: 'search-target@test.com',
-        password: 'password123'
-      });
+    const loginMember2 = await request(app).post('/api/v1/auth/login').send({
+      email: 'search-target@test.com',
+      password: 'password123',
+    });
     user3Id = loginMember2.body.data.user.id;
 
     // 2. Create a shared project between User 1 and User 2
@@ -80,7 +68,7 @@ describe('Users API', () => {
       .set('Authorization', `Bearer ${teamLeadToken}`)
       .send({
         name: 'Shared Project',
-        description: 'A project shared between lead and member'
+        description: 'A project shared between lead and member',
       });
     projectId = projectRes.body.data.project.id;
 
@@ -90,7 +78,7 @@ describe('Users API', () => {
       .set('Authorization', `Bearer ${teamLeadToken}`)
       .send({
         user_id: user2Id,
-        project_role: 'member'
+        project_role: 'member',
       });
   });
 
@@ -135,9 +123,7 @@ describe('Users API', () => {
     });
 
     it('should require authentication', async () => {
-      await request(app)
-        .get('/api/v1/users')
-        .expect(401);
+      await request(app).get('/api/v1/users').expect(401);
     });
   });
 

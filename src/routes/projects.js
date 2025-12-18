@@ -1,7 +1,12 @@
 const express = require('express');
 const { body, param, query, validationResult } = require('express-validator');
 const { db } = require('../models/database');
-const { authenticate, requireRole, requireProjectAccess, requireProjectOwner } = require('../middleware/auth');
+const {
+  authenticate,
+  requireRole,
+  requireProjectAccess,
+  requireProjectOwner,
+} = require('../middleware/auth');
 const logger = require('../utils/logger');
 
 const router = express.Router();
@@ -13,11 +18,12 @@ router.use(authenticate);
  * GET /api/v1/projects
  * List all projects the user has access to
  */
-router.get('/',
+router.get(
+  '/',
   [
     query('status').optional().isIn(['active', 'archived', 'completed']),
     query('page').optional().isInt({ min: 1 }).toInt(),
-    query('limit').optional().isInt({ min: 1, max: 100 }).toInt()
+    query('limit').optional().isInt({ min: 1, max: 100 }).toInt(),
   ],
   (req, res, next) => {
     try {
@@ -42,7 +48,9 @@ router.get('/',
       const { total } = countQuery.get(...params);
 
       // Get projects with member count and creator info
-      const projects = db.prepare(`
+      const projects = db
+        .prepare(
+          `
         SELECT
           p.id,
           p.name,
@@ -61,7 +69,9 @@ router.get('/',
         ${whereClause}
         ORDER BY p.updated_at DESC
         LIMIT ? OFFSET ?
-      `).all(...params, limit, offset);
+      `
+        )
+        .all(...params, limit, offset);
 
       res.json({
         success: true,
@@ -71,9 +81,9 @@ router.get('/',
             page,
             limit,
             total,
-            total_pages: Math.ceil(total / limit)
-          }
-        }
+            total_pages: Math.ceil(total / limit),
+          },
+        },
       });
     } catch (error) {
       next(error);
@@ -85,11 +95,12 @@ router.get('/',
  * POST /api/v1/projects
  * Create a new project (Team Lead only)
  */
-router.post('/',
+router.post(
+  '/',
   requireRole('team_lead'),
   [
     body('name').trim().notEmpty().withMessage('Project name required'),
-    body('description').optional().trim()
+    body('description').optional().trim(),
   ],
   (req, res, next) => {
     try {
@@ -98,38 +109,48 @@ router.post('/',
         return res.status(400).json({
           success: false,
           error: 'Validation failed',
-          details: errors.array()
+          details: errors.array(),
         });
       }
 
       const { name, description } = req.body;
 
       // Create project
-      const result = db.prepare(`
+      const result = db
+        .prepare(
+          `
         INSERT INTO projects (name, description, created_by)
         VALUES (?, ?, ?)
-      `).run(name, description || null, req.user.id);
+      `
+        )
+        .run(name, description || null, req.user.id);
 
       // Add creator as project owner
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO project_members (project_id, user_id, project_role)
         VALUES (?, ?, 'owner')
-      `).run(result.lastInsertRowid, req.user.id);
+      `
+      ).run(result.lastInsertRowid, req.user.id);
 
-      const project = db.prepare(`
+      const project = db
+        .prepare(
+          `
         SELECT
           p.*,
           u.first_name || ' ' || u.last_name as created_by_name
         FROM projects p
         JOIN users u ON u.id = p.created_by
         WHERE p.id = ?
-      `).get(result.lastInsertRowid);
+      `
+        )
+        .get(result.lastInsertRowid);
 
       logger.info('Project created', { projectId: project.id, userId: req.user.id });
 
       res.status(201).json({
         success: true,
-        data: { project }
+        data: { project },
       });
     } catch (error) {
       next(error);
@@ -141,24 +162,31 @@ router.post('/',
  * GET /api/v1/projects/:projectId
  * Get single project details
  */
-router.get('/:projectId',
+router.get(
+  '/:projectId',
   param('projectId').isInt().toInt(),
   requireProjectAccess,
   (req, res, next) => {
     try {
       const { projectId } = req.params;
 
-      const project = db.prepare(`
+      const project = db
+        .prepare(
+          `
         SELECT
           p.*,
           u.first_name || ' ' || u.last_name as created_by_name
         FROM projects p
         JOIN users u ON u.id = p.created_by
         WHERE p.id = ?
-      `).get(projectId);
+      `
+        )
+        .get(projectId);
 
       // Get project members
-      const members = db.prepare(`
+      const members = db
+        .prepare(
+          `
         SELECT
           u.id,
           u.email,
@@ -172,15 +200,17 @@ router.get('/:projectId',
         JOIN users u ON u.id = pm.user_id
         WHERE pm.project_id = ?
         ORDER BY pm.project_role DESC, pm.joined_at ASC
-      `).all(projectId);
+      `
+        )
+        .all(projectId);
 
       res.json({
         success: true,
         data: {
           project,
           members,
-          user_project_role: req.projectRole
-        }
+          user_project_role: req.projectRole,
+        },
       });
     } catch (error) {
       next(error);
@@ -192,14 +222,15 @@ router.get('/:projectId',
  * PUT /api/v1/projects/:projectId
  * Update project (owner only)
  */
-router.put('/:projectId',
+router.put(
+  '/:projectId',
   param('projectId').isInt().toInt(),
   requireProjectAccess,
   requireProjectOwner,
   [
     body('name').optional().trim().notEmpty(),
     body('description').optional().trim(),
-    body('project_status').optional().isIn(['active', 'archived', 'completed'])
+    body('project_status').optional().isIn(['active', 'archived', 'completed']),
   ],
   (req, res, next) => {
     try {
@@ -208,7 +239,7 @@ router.put('/:projectId',
         return res.status(400).json({
           success: false,
           error: 'Validation failed',
-          details: errors.array()
+          details: errors.array(),
         });
       }
 
@@ -234,16 +265,18 @@ router.put('/:projectId',
       if (updates.length === 0) {
         return res.status(400).json({
           success: false,
-          error: 'No fields to update'
+          error: 'No fields to update',
         });
       }
 
       updates.push("updated_at = datetime('now')");
       values.push(projectId);
 
-      db.prepare(`
+      db.prepare(
+        `
         UPDATE projects SET ${updates.join(', ')} WHERE id = ?
-      `).run(...values);
+      `
+      ).run(...values);
 
       const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId);
 
@@ -251,7 +284,7 @@ router.put('/:projectId',
 
       res.json({
         success: true,
-        data: { project }
+        data: { project },
       });
     } catch (error) {
       next(error);
@@ -263,7 +296,8 @@ router.put('/:projectId',
  * DELETE /api/v1/projects/:projectId
  * Delete project (owner only)
  */
-router.delete('/:projectId',
+router.delete(
+  '/:projectId',
   param('projectId').isInt().toInt(),
   requireProjectAccess,
   requireProjectOwner,
@@ -277,7 +311,7 @@ router.delete('/:projectId',
 
       res.json({
         success: true,
-        message: 'Project deleted successfully'
+        message: 'Project deleted successfully',
       });
     } catch (error) {
       next(error);
@@ -289,13 +323,14 @@ router.delete('/:projectId',
  * POST /api/v1/projects/:projectId/members
  * Add member to project (owner only)
  */
-router.post('/:projectId/members',
+router.post(
+  '/:projectId/members',
   param('projectId').isInt().toInt(),
   requireProjectAccess,
   requireProjectOwner,
   [
     body('user_id').isInt().withMessage('User ID required'),
-    body('project_role').optional().isIn(['owner', 'member']).default('member')
+    body('project_role').optional().isIn(['owner', 'member']).default('member'),
   ],
   (req, res, next) => {
     try {
@@ -304,7 +339,7 @@ router.post('/:projectId/members',
         return res.status(400).json({
           success: false,
           error: 'Validation failed',
-          details: errors.array()
+          details: errors.array(),
         });
       }
 
@@ -312,31 +347,35 @@ router.post('/:projectId/members',
       const { user_id, project_role = 'member' } = req.body;
 
       // Check if user exists
-      const user = db.prepare('SELECT id, email, first_name, last_name FROM users WHERE id = ?').get(user_id);
+      const user = db
+        .prepare('SELECT id, email, first_name, last_name FROM users WHERE id = ?')
+        .get(user_id);
       if (!user) {
         return res.status(404).json({
           success: false,
-          error: 'User not found'
+          error: 'User not found',
         });
       }
 
       // Check if already a member
-      const existingMember = db.prepare(
-        'SELECT id FROM project_members WHERE project_id = ? AND user_id = ?'
-      ).get(projectId, user_id);
+      const existingMember = db
+        .prepare('SELECT id FROM project_members WHERE project_id = ? AND user_id = ?')
+        .get(projectId, user_id);
 
       if (existingMember) {
         return res.status(409).json({
           success: false,
-          error: 'User is already a member of this project'
+          error: 'User is already a member of this project',
         });
       }
 
       // Add member
-      db.prepare(`
+      db.prepare(
+        `
         INSERT INTO project_members (project_id, user_id, project_role)
         VALUES (?, ?, ?)
-      `).run(projectId, user_id, project_role);
+      `
+      ).run(projectId, user_id, project_role);
 
       logger.info('Member added to project', { projectId, userId: user_id, addedBy: req.user.id });
 
@@ -345,9 +384,9 @@ router.post('/:projectId/members',
         data: {
           member: {
             ...user,
-            project_role
-          }
-        }
+            project_role,
+          },
+        },
       });
     } catch (error) {
       next(error);
@@ -359,7 +398,8 @@ router.post('/:projectId/members',
  * DELETE /api/v1/projects/:projectId/members/:userId
  * Remove member from project (owner only)
  */
-router.delete('/:projectId/members/:userId',
+router.delete(
+  '/:projectId/members/:userId',
   param('projectId').isInt().toInt(),
   param('userId').isInt().toInt(),
   requireProjectAccess,
@@ -372,18 +412,18 @@ router.delete('/:projectId/members/:userId',
       if (userId === req.user.id) {
         return res.status(400).json({
           success: false,
-          error: 'Cannot remove yourself from the project'
+          error: 'Cannot remove yourself from the project',
         });
       }
 
-      const result = db.prepare(
-        'DELETE FROM project_members WHERE project_id = ? AND user_id = ?'
-      ).run(projectId, userId);
+      const result = db
+        .prepare('DELETE FROM project_members WHERE project_id = ? AND user_id = ?')
+        .run(projectId, userId);
 
       if (result.changes === 0) {
         return res.status(404).json({
           success: false,
-          error: 'Member not found in project'
+          error: 'Member not found in project',
         });
       }
 
@@ -391,7 +431,7 @@ router.delete('/:projectId/members/:userId',
 
       res.json({
         success: true,
-        message: 'Member removed successfully'
+        message: 'Member removed successfully',
       });
     } catch (error) {
       next(error);
@@ -403,7 +443,8 @@ router.delete('/:projectId/members/:userId',
  * GET /api/v1/projects/:projectId/available-users
  * Get users who can be added to the project
  */
-router.get('/:projectId/available-users',
+router.get(
+  '/:projectId/available-users',
   param('projectId').isInt().toInt(),
   requireProjectAccess,
   requireProjectOwner,
@@ -411,7 +452,9 @@ router.get('/:projectId/available-users',
     try {
       const { projectId } = req.params;
 
-      const users = db.prepare(`
+      const users = db
+        .prepare(
+          `
         SELECT id, email, first_name, last_name, role, avatar
         FROM users
         WHERE id NOT IN (
@@ -419,11 +462,13 @@ router.get('/:projectId/available-users',
         )
         AND active = 1
         ORDER BY first_name, last_name
-      `).all(projectId);
+      `
+        )
+        .all(projectId);
 
       res.json({
         success: true,
-        data: { users }
+        data: { users },
       });
     } catch (error) {
       next(error);

@@ -30,7 +30,7 @@ const storage = multer.diskStorage({
     const ext = path.extname(file.originalname);
     const storedName = `${uuidv4()}${ext}`;
     cb(null, storedName);
-  }
+  },
 });
 
 // File filter
@@ -46,8 +46,8 @@ const upload = multer({
   storage,
   fileFilter,
   limits: {
-    fileSize: config.upload.maxFileSize
-  }
+    fileSize: config.upload.maxFileSize,
+  },
 });
 
 // All routes require authentication
@@ -57,11 +57,12 @@ router.use(authenticate);
  * GET /api/v1/projects/:projectId/files
  * List files for a project
  */
-router.get('/:projectId/files',
+router.get(
+  '/:projectId/files',
   param('projectId').isInt().toInt(),
   [
     query('page').optional().isInt({ min: 1 }).toInt(),
-    query('limit').optional().isInt({ min: 1, max: 100 }).toInt()
+    query('limit').optional().isInt({ min: 1, max: 100 }).toInt(),
   ],
   requireProjectAccess,
   (req, res, next) => {
@@ -71,12 +72,18 @@ router.get('/:projectId/files',
       const offset = (page - 1) * limit;
 
       // Get total count
-      const { total } = db.prepare(`
+      const { total } = db
+        .prepare(
+          `
         SELECT COUNT(*) as total FROM files WHERE project_id = ?
-      `).get(projectId);
+      `
+        )
+        .get(projectId);
 
       // Get files with uploader info
-      const files = db.prepare(`
+      const files = db
+        .prepare(
+          `
         SELECT
           f.id,
           f.project_id,
@@ -96,7 +103,9 @@ router.get('/:projectId/files',
         WHERE f.project_id = ?
         ORDER BY f.created_at DESC
         LIMIT ? OFFSET ?
-      `).all(projectId, limit, offset);
+      `
+        )
+        .all(projectId, limit, offset);
 
       res.json({
         success: true,
@@ -106,9 +115,9 @@ router.get('/:projectId/files',
             page,
             limit,
             total,
-            total_pages: Math.ceil(total / limit)
-          }
-        }
+            total_pages: Math.ceil(total / limit),
+          },
+        },
       });
     } catch (error) {
       next(error);
@@ -120,7 +129,8 @@ router.get('/:projectId/files',
  * POST /api/v1/projects/:projectId/files
  * Upload a file to a project
  */
-router.post('/:projectId/files',
+router.post(
+  '/:projectId/files',
   param('projectId').isInt().toInt(),
   requireProjectAccess,
   upload.single('file'),
@@ -129,7 +139,7 @@ router.post('/:projectId/files',
       if (!req.file) {
         return res.status(400).json({
           success: false,
-          error: 'No file uploaded'
+          error: 'No file uploaded',
         });
       }
 
@@ -138,7 +148,9 @@ router.post('/:projectId/files',
       const file = req.file;
 
       // Save file metadata to database
-      const result = db.prepare(`
+      const result = db
+        .prepare(
+          `
         INSERT INTO files (
           project_id,
           uploaded_by,
@@ -149,19 +161,23 @@ router.post('/:projectId/files',
           file_path,
           description
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      `).run(
-        projectId,
-        req.user.id,
-        file.originalname,
-        file.filename,
-        file.mimetype,
-        file.size,
-        file.path,
-        description || null
-      );
+      `
+        )
+        .run(
+          projectId,
+          req.user.id,
+          file.originalname,
+          file.filename,
+          file.mimetype,
+          file.size,
+          file.path,
+          description || null
+        );
 
       // Get full file record
-      const fileRecord = db.prepare(`
+      const fileRecord = db
+        .prepare(
+          `
         SELECT
           f.id,
           f.project_id,
@@ -178,7 +194,9 @@ router.post('/:projectId/files',
         FROM files f
         JOIN users u ON u.id = f.uploaded_by
         WHERE f.id = ?
-      `).get(result.lastInsertRowid);
+      `
+        )
+        .get(result.lastInsertRowid);
 
       // Update project's updated_at
       db.prepare("UPDATE projects SET updated_at = datetime('now') WHERE id = ?").run(projectId);
@@ -192,12 +210,12 @@ router.post('/:projectId/files',
         fileId: fileRecord.id,
         projectId,
         userId: req.user.id,
-        fileName: file.originalname
+        fileName: file.originalname,
       });
 
       res.status(201).json({
         success: true,
-        data: { file: fileRecord }
+        data: { file: fileRecord },
       });
     } catch (error) {
       next(error);
@@ -209,7 +227,8 @@ router.post('/:projectId/files',
  * GET /api/v1/projects/:projectId/files/:fileId
  * Get file metadata
  */
-router.get('/:projectId/files/:fileId',
+router.get(
+  '/:projectId/files/:fileId',
   param('projectId').isInt().toInt(),
   param('fileId').isInt().toInt(),
   requireProjectAccess,
@@ -217,7 +236,9 @@ router.get('/:projectId/files/:fileId',
     try {
       const { projectId, fileId } = req.params;
 
-      const file = db.prepare(`
+      const file = db
+        .prepare(
+          `
         SELECT
           f.id,
           f.project_id,
@@ -235,18 +256,20 @@ router.get('/:projectId/files/:fileId',
         FROM files f
         JOIN users u ON u.id = f.uploaded_by
         WHERE f.id = ? AND f.project_id = ?
-      `).get(fileId, projectId);
+      `
+        )
+        .get(fileId, projectId);
 
       if (!file) {
         return res.status(404).json({
           success: false,
-          error: 'File not found'
+          error: 'File not found',
         });
       }
 
       res.json({
         success: true,
-        data: { file }
+        data: { file },
       });
     } catch (error) {
       next(error);
@@ -258,7 +281,8 @@ router.get('/:projectId/files/:fileId',
  * GET /api/v1/projects/:projectId/files/:fileId/download
  * Download a file
  */
-router.get('/:projectId/files/:fileId/download',
+router.get(
+  '/:projectId/files/:fileId/download',
   param('projectId').isInt().toInt(),
   param('fileId').isInt().toInt(),
   requireProjectAccess,
@@ -266,16 +290,20 @@ router.get('/:projectId/files/:fileId/download',
     try {
       const { projectId, fileId } = req.params;
 
-      const file = db.prepare(`
+      const file = db
+        .prepare(
+          `
         SELECT original_name, file_path, mime_type
         FROM files
         WHERE id = ? AND project_id = ?
-      `).get(fileId, projectId);
+      `
+        )
+        .get(fileId, projectId);
 
       if (!file) {
         return res.status(404).json({
           success: false,
-          error: 'File not found'
+          error: 'File not found',
         });
       }
 
@@ -284,7 +312,7 @@ router.get('/:projectId/files/:fileId/download',
         logger.error('File not found on disk', { fileId, path: file.file_path });
         return res.status(404).json({
           success: false,
-          error: 'File not found on server'
+          error: 'File not found on server',
         });
       }
 
@@ -299,7 +327,8 @@ router.get('/:projectId/files/:fileId/download',
  * DELETE /api/v1/projects/:projectId/files/:fileId
  * Delete a file (uploader or project owner)
  */
-router.delete('/:projectId/files/:fileId',
+router.delete(
+  '/:projectId/files/:fileId',
   param('projectId').isInt().toInt(),
   param('fileId').isInt().toInt(),
   requireProjectAccess,
@@ -307,16 +336,20 @@ router.delete('/:projectId/files/:fileId',
     try {
       const { projectId, fileId } = req.params;
 
-      const file = db.prepare(`
+      const file = db
+        .prepare(
+          `
         SELECT id, uploaded_by, file_path, original_name
         FROM files
         WHERE id = ? AND project_id = ?
-      `).get(fileId, projectId);
+      `
+        )
+        .get(fileId, projectId);
 
       if (!file) {
         return res.status(404).json({
           success: false,
-          error: 'File not found'
+          error: 'File not found',
         });
       }
 
@@ -324,7 +357,7 @@ router.delete('/:projectId/files/:fileId',
       if (file.uploaded_by !== req.user.id && req.projectRole !== 'owner') {
         return res.status(403).json({
           success: false,
-          error: 'Cannot delete this file'
+          error: 'Cannot delete this file',
         });
       }
 
@@ -345,7 +378,7 @@ router.delete('/:projectId/files/:fileId',
 
       res.json({
         success: true,
-        message: 'File deleted successfully'
+        message: 'File deleted successfully',
       });
     } catch (error) {
       next(error);

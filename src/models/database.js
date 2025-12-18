@@ -8,9 +8,10 @@ if (!fs.existsSync(dataDir)) {
   fs.mkdirSync(dataDir, { recursive: true });
 }
 
-const dbPath = process.env.DATABASE_PATH === ':memory:'
-  ? null
-  : (process.env.DATABASE_PATH || path.join(dataDir, 'innovate-hub.db'));
+const dbPath =
+  process.env.DATABASE_PATH === ':memory:'
+    ? null
+    : process.env.DATABASE_PATH || path.join(dataDir, 'innovate-hub.db');
 
 let db = null;
 let SQL = null;
@@ -30,7 +31,7 @@ class DatabaseWrapper {
           self.sqlDb.run(sql, params);
           return {
             changes: self.sqlDb.getRowsModified(),
-            lastInsertRowid: self._getLastInsertRowId()
+            lastInsertRowid: self._getLastInsertRowId(),
           };
         } catch (e) {
           e.code = self._mapErrorCode(e);
@@ -67,7 +68,7 @@ class DatabaseWrapper {
           e.code = self._mapErrorCode(e);
           throw e;
         }
-      }
+      },
     };
   }
 
@@ -100,9 +101,7 @@ class DatabaseWrapper {
 
   _getLastInsertRowId() {
     const result = this.sqlDb.exec('SELECT last_insert_rowid() as id');
-    return result.length > 0 && result[0].values.length > 0
-      ? result[0].values[0][0]
-      : 0;
+    return result.length > 0 && result[0].values.length > 0 ? result[0].values[0][0] : 0;
   }
 
   _mapErrorCode(error) {
@@ -127,7 +126,9 @@ class DatabaseWrapper {
 
 // Initialize database synchronously (for compatibility)
 const initDatabase = async () => {
-  if (db) {return db;}
+  if (db) {
+    return db;
+  }
 
   SQL = await initSqlJs();
 
@@ -273,7 +274,13 @@ const seedDemoData = () => {
     VALUES (?, ?, ?, ?, ?)
   `);
 
-  const teamLead = insertUser.run('lead@innovate.co', passwordHash, 'Sarah', 'Johnson', 'team_lead');
+  const teamLead = insertUser.run(
+    'lead@innovate.co',
+    passwordHash,
+    'Sarah',
+    'Johnson',
+    'team_lead'
+  );
   const member1 = insertUser.run('member@innovate.co', passwordHash, 'John', 'Smith', 'member');
   const member2 = insertUser.run('alex@innovate.co', passwordHash, 'Alex', 'Chen', 'member');
 
@@ -313,9 +320,24 @@ const seedDemoData = () => {
     VALUES (?, ?, ?, ?)
   `);
 
-  insertMessage.run(project1.lastInsertRowid, teamLead.lastInsertRowid, 'Welcome to the Website Redesign project! Let\'s get started.', 'text');
-  insertMessage.run(project1.lastInsertRowid, member1.lastInsertRowid, 'Excited to be part of this! I\'ll start on the wireframes.', 'text');
-  insertMessage.run(project1.lastInsertRowid, member2.lastInsertRowid, 'I can help with the frontend development once designs are ready.', 'text');
+  insertMessage.run(
+    project1.lastInsertRowid,
+    teamLead.lastInsertRowid,
+    "Welcome to the Website Redesign project! Let's get started.",
+    'text'
+  );
+  insertMessage.run(
+    project1.lastInsertRowid,
+    member1.lastInsertRowid,
+    "Excited to be part of this! I'll start on the wireframes.",
+    'text'
+  );
+  insertMessage.run(
+    project1.lastInsertRowid,
+    member2.lastInsertRowid,
+    'I can help with the frontend development once designs are ready.',
+    'text'
+  );
 
   // Save to disk
   database._save();
@@ -328,8 +350,10 @@ const seedDemoData = () => {
 
 // Export a proxy that lazily gets db
 module.exports = {
-  get db() { return getDb(); },
+  get db() {
+    return getDb();
+  },
   initDatabase,
   initSchema,
-  seedDemoData
+  seedDemoData,
 };

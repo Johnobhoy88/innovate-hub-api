@@ -50,6 +50,7 @@ Use descriptive branch names with prefixes:
 - `chore/` - Maintenance tasks
 
 Examples:
+
 - `feat/add-user-avatars`
 - `fix/message-pagination`
 - `docs/api-examples`
@@ -67,6 +68,7 @@ We use [Conventional Commits](https://www.conventionalcommits.org/):
 ```
 
 **Types:**
+
 - `feat` - New feature
 - `fix` - Bug fix
 - `docs` - Documentation
@@ -78,6 +80,7 @@ We use [Conventional Commits](https://www.conventionalcommits.org/):
 - `ci` - CI/CD changes
 
 **Examples:**
+
 ```
 feat(auth): add password reset functionality
 
@@ -159,6 +162,7 @@ npm run test:integration
 - Use descriptive test names
 
 **Example:**
+
 ```javascript
 describe('Auth Routes', () => {
   describe('POST /api/v1/auth/login', () => {
@@ -201,20 +205,24 @@ describe('Auth Routes', () => {
 
 ```markdown
 ## Description
+
 Brief description of changes
 
 ## Type of Change
+
 - [ ] Bug fix
 - [ ] New feature
 - [ ] Breaking change
 - [ ] Documentation update
 
 ## Testing
+
 - [ ] Tests pass locally
 - [ ] New tests added
 - [ ] Coverage maintained
 
 ## Checklist
+
 - [ ] Code follows style guidelines
 - [ ] Self-review completed
 - [ ] Documentation updated
@@ -232,6 +240,7 @@ Brief description of changes
 ### Bug Reports
 
 Include:
+
 - Clear description
 - Steps to reproduce
 - Expected vs actual behavior
@@ -241,6 +250,7 @@ Include:
 ### Feature Requests
 
 Include:
+
 - Use case description
 - Proposed solution
 - Alternatives considered

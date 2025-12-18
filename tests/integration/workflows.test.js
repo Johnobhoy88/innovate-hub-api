@@ -20,14 +20,12 @@ describe('User Workflow Tests', () => {
     let _projectId;
 
     it('1. User signs up', async () => {
-      const res = await request(app)
-        .post('/api/v1/auth/register')
-        .send({
-          email: 'workflow@test.com',
-          password: 'password123',
-          first_name: 'Workflow',
-          last_name: 'Tester'
-        });
+      const res = await request(app).post('/api/v1/auth/register').send({
+        email: 'workflow@test.com',
+        password: 'password123',
+        first_name: 'Workflow',
+        last_name: 'Tester',
+      });
 
       expect(res.status).toBe(201);
       userToken = res.body.data.token;
@@ -35,12 +33,10 @@ describe('User Workflow Tests', () => {
     });
 
     it('2. User logs in', async () => {
-      const res = await request(app)
-        .post('/api/v1/auth/login')
-        .send({
-          email: 'workflow@test.com',
-          password: 'password123'
-        });
+      const res = await request(app).post('/api/v1/auth/login').send({
+        email: 'workflow@test.com',
+        password: 'password123',
+      });
 
       expect(res.status).toBe(200);
       expect(res.body.data.token).toBeDefined();
@@ -52,7 +48,7 @@ describe('User Workflow Tests', () => {
         .set('Authorization', `Bearer ${userToken}`)
         .send({
           first_name: 'Updated',
-          last_name: 'Name'
+          last_name: 'Name',
         });
 
       expect(res.status).toBe(200);
@@ -65,19 +61,17 @@ describe('User Workflow Tests', () => {
         .set('Authorization', `Bearer ${userToken}`)
         .send({
           current_password: 'password123',
-          new_password: 'newpassword456'
+          new_password: 'newpassword456',
         });
 
       expect(res.status).toBe(200);
     });
 
     it('5. User logs in with new password', async () => {
-      const res = await request(app)
-        .post('/api/v1/auth/login')
-        .send({
-          email: 'workflow@test.com',
-          password: 'newpassword456'
-        });
+      const res = await request(app).post('/api/v1/auth/login').send({
+        email: 'workflow@test.com',
+        password: 'newpassword456',
+      });
 
       expect(res.status).toBe(200);
       userToken = res.body.data.token;
@@ -94,19 +88,16 @@ describe('User Workflow Tests', () => {
 
     beforeAll(async () => {
       // Create team lead
-      const leadRes = await request(app)
-        .post('/api/v1/auth/register')
-        .send({
-          email: 'collablead@test.com',
-          password: 'password123',
-          first_name: 'Collab',
-          last_name: 'Lead'
-        });
+      const leadRes = await request(app).post('/api/v1/auth/register').send({
+        email: 'collablead@test.com',
+        password: 'password123',
+        first_name: 'Collab',
+        last_name: 'Lead',
+      });
       leadToken = leadRes.body.data.token;
 
       // Upgrade to team_lead role
-      db.prepare("UPDATE users SET role = 'team_lead' WHERE email = ?")
-        .run('collablead@test.com');
+      db.prepare("UPDATE users SET role = 'team_lead' WHERE email = ?").run('collablead@test.com');
 
       // Re-login to get updated token
       const reLogin = await request(app)
@@ -115,25 +106,21 @@ describe('User Workflow Tests', () => {
       leadToken = reLogin.body.data.token;
 
       // Create members
-      const member1Res = await request(app)
-        .post('/api/v1/auth/register')
-        .send({
-          email: 'member1@test.com',
-          password: 'password123',
-          first_name: 'Member',
-          last_name: 'One'
-        });
+      const member1Res = await request(app).post('/api/v1/auth/register').send({
+        email: 'member1@test.com',
+        password: 'password123',
+        first_name: 'Member',
+        last_name: 'One',
+      });
       member1Token = member1Res.body.data.token;
       member1Id = member1Res.body.data.user.id;
 
-      const member2Res = await request(app)
-        .post('/api/v1/auth/register')
-        .send({
-          email: 'member2@test.com',
-          password: 'password123',
-          first_name: 'Member',
-          last_name: 'Two'
-        });
+      const member2Res = await request(app).post('/api/v1/auth/register').send({
+        email: 'member2@test.com',
+        password: 'password123',
+        first_name: 'Member',
+        last_name: 'Two',
+      });
       member2Token = member2Res.body.data.token;
       member2Id = member2Res.body.data.user.id;
     });
@@ -144,7 +131,7 @@ describe('User Workflow Tests', () => {
         .set('Authorization', `Bearer ${leadToken}`)
         .send({
           name: 'Collaboration Project',
-          description: 'Testing collaboration flow'
+          description: 'Testing collaboration flow',
         });
 
       expect(res.status).toBe(201);
@@ -227,7 +214,7 @@ describe('User Workflow Tests', () => {
         .set('Authorization', `Bearer ${leadToken}`)
         .send({
           name: 'Updated Project Name',
-          project_status: 'completed'
+          project_status: 'completed',
         });
 
       expect(res.status).toBe(200);

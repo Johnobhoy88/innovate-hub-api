@@ -13,13 +13,14 @@ router.use(authenticate);
  * GET /api/v1/projects/:projectId/messages
  * Get messages for a project with pagination
  */
-router.get('/:projectId/messages',
+router.get(
+  '/:projectId/messages',
   param('projectId').isInt().toInt(),
   [
     query('page').optional().isInt({ min: 1 }).toInt(),
     query('limit').optional().isInt({ min: 1, max: 100 }).toInt(),
     query('before').optional().isISO8601(), // For infinite scroll
-    query('after').optional().isISO8601()   // For real-time sync
+    query('after').optional().isISO8601(), // For real-time sync
   ],
   requireProjectAccess,
   (req, res, next) => {
@@ -42,12 +43,18 @@ router.get('/:projectId/messages',
       }
 
       // Get total count
-      const { total } = db.prepare(`
+      const { total } = db
+        .prepare(
+          `
         SELECT COUNT(*) as total FROM messages m ${whereClause}
-      `).get(...params);
+      `
+        )
+        .get(...params);
 
       // Get messages with user info
-      const messages = db.prepare(`
+      const messages = db
+        .prepare(
+          `
         SELECT
           m.id,
           m.project_id,
@@ -65,7 +72,9 @@ router.get('/:projectId/messages',
         ${whereClause}
         ORDER BY m.created_at DESC
         LIMIT ? OFFSET ?
-      `).all(...params, limit, offset);
+      `
+        )
+        .all(...params, limit, offset);
 
       // Reverse to get chronological order for display
       messages.reverse();
@@ -79,9 +88,9 @@ router.get('/:projectId/messages',
             limit,
             total,
             total_pages: Math.ceil(total / limit),
-            has_more: offset + messages.length < total
-          }
-        }
+            has_more: offset + messages.length < total,
+          },
+        },
       });
     } catch (error) {
       next(error);
@@ -93,11 +102,12 @@ router.get('/:projectId/messages',
  * POST /api/v1/projects/:projectId/messages
  * Create a new message (also broadcasts via WebSocket)
  */
-router.post('/:projectId/messages',
+router.post(
+  '/:projectId/messages',
   param('projectId').isInt().toInt(),
   [
     body('content').trim().notEmpty().withMessage('Message content required'),
-    body('message_type').optional().isIn(['text', 'system', 'file']).default('text')
+    body('message_type').optional().isIn(['text', 'system', 'file']).default('text'),
   ],
   requireProjectAccess,
   (req, res, next) => {
@@ -107,7 +117,7 @@ router.post('/:projectId/messages',
         return res.status(400).json({
           success: false,
           error: 'Validation failed',
-          details: errors.array()
+          details: errors.array(),
         });
       }
 
@@ -115,13 +125,19 @@ router.post('/:projectId/messages',
       const { content, message_type = 'text' } = req.body;
 
       // Insert message
-      const result = db.prepare(`
+      const result = db
+        .prepare(
+          `
         INSERT INTO messages (project_id, user_id, content, message_type)
         VALUES (?, ?, ?, ?)
-      `).run(projectId, req.user.id, content, message_type);
+      `
+        )
+        .run(projectId, req.user.id, content, message_type);
 
       // Get full message with user info
-      const message = db.prepare(`
+      const message = db
+        .prepare(
+          `
         SELECT
           m.id,
           m.project_id,
@@ -137,7 +153,9 @@ router.post('/:projectId/messages',
         FROM messages m
         JOIN users u ON u.id = m.user_id
         WHERE m.id = ?
-      `).get(result.lastInsertRowid);
+      `
+        )
+        .get(result.lastInsertRowid);
 
       // Update project's updated_at
       db.prepare("UPDATE projects SET updated_at = datetime('now') WHERE id = ?").run(projectId);
@@ -151,7 +169,7 @@ router.post('/:projectId/messages',
 
       res.status(201).json({
         success: true,
-        data: { message }
+        data: { message },
       });
     } catch (error) {
       next(error);
@@ -163,12 +181,11 @@ router.post('/:projectId/messages',
  * PUT /api/v1/projects/:projectId/messages/:messageId
  * Update a message (only own messages)
  */
-router.put('/:projectId/messages/:messageId',
+router.put(
+  '/:projectId/messages/:messageId',
   param('projectId').isInt().toInt(),
   param('messageId').isInt().toInt(),
-  [
-    body('content').trim().notEmpty().withMessage('Message content required')
-  ],
+  [body('content').trim().notEmpty().withMessage('Message content required')],
   requireProjectAccess,
   (req, res, next) => {
     try {
@@ -177,7 +194,7 @@ router.put('/:projectId/messages/:messageId',
         return res.status(400).json({
           success: false,
           error: 'Validation failed',
-          details: errors.array()
+          details: errors.array(),
         });
       }
 
@@ -185,31 +202,35 @@ router.put('/:projectId/messages/:messageId',
       const { content } = req.body;
 
       // Check ownership
-      const existingMessage = db.prepare(
-        'SELECT user_id FROM messages WHERE id = ? AND project_id = ?'
-      ).get(messageId, projectId);
+      const existingMessage = db
+        .prepare('SELECT user_id FROM messages WHERE id = ? AND project_id = ?')
+        .get(messageId, projectId);
 
       if (!existingMessage) {
         return res.status(404).json({
           success: false,
-          error: 'Message not found'
+          error: 'Message not found',
         });
       }
 
       if (existingMessage.user_id !== req.user.id) {
         return res.status(403).json({
           success: false,
-          error: 'Can only edit your own messages'
+          error: 'Can only edit your own messages',
         });
       }
 
       // Update message
-      db.prepare(`
+      db.prepare(
+        `
         UPDATE messages SET content = ?, updated_at = datetime('now')
         WHERE id = ?
-      `).run(content, messageId);
+      `
+      ).run(content, messageId);
 
-      const message = db.prepare(`
+      const message = db
+        .prepare(
+          `
         SELECT
           m.id,
           m.project_id,
@@ -225,7 +246,9 @@ router.put('/:projectId/messages/:messageId',
         FROM messages m
         JOIN users u ON u.id = m.user_id
         WHERE m.id = ?
-      `).get(messageId);
+      `
+        )
+        .get(messageId);
 
       // Broadcast update
       if (req.app.get('io')) {
@@ -234,7 +257,7 @@ router.put('/:projectId/messages/:messageId',
 
       res.json({
         success: true,
-        data: { message }
+        data: { message },
       });
     } catch (error) {
       next(error);
@@ -246,7 +269,8 @@ router.put('/:projectId/messages/:messageId',
  * DELETE /api/v1/projects/:projectId/messages/:messageId
  * Delete a message (only own messages or project owner)
  */
-router.delete('/:projectId/messages/:messageId',
+router.delete(
+  '/:projectId/messages/:messageId',
   param('projectId').isInt().toInt(),
   param('messageId').isInt().toInt(),
   requireProjectAccess,
@@ -255,14 +279,14 @@ router.delete('/:projectId/messages/:messageId',
       const { projectId, messageId } = req.params;
 
       // Check message exists
-      const message = db.prepare(
-        'SELECT user_id FROM messages WHERE id = ? AND project_id = ?'
-      ).get(messageId, projectId);
+      const message = db
+        .prepare('SELECT user_id FROM messages WHERE id = ? AND project_id = ?')
+        .get(messageId, projectId);
 
       if (!message) {
         return res.status(404).json({
           success: false,
-          error: 'Message not found'
+          error: 'Message not found',
         });
       }
 
@@ -270,7 +294,7 @@ router.delete('/:projectId/messages/:messageId',
       if (message.user_id !== req.user.id && req.projectRole !== 'owner') {
         return res.status(403).json({
           success: false,
-          error: 'Cannot delete this message'
+          error: 'Cannot delete this message',
         });
       }
 
@@ -283,7 +307,7 @@ router.delete('/:projectId/messages/:messageId',
 
       res.json({
         success: true,
-        message: 'Message deleted successfully'
+        message: 'Message deleted successfully',
       });
     } catch (error) {
       next(error);

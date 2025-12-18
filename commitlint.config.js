@@ -6,17 +6,17 @@ module.exports = {
       2,
       'always',
       [
-        'feat',     // New feature
-        'fix',      // Bug fix
-        'docs',     // Documentation only
-        'style',    // Formatting, missing semi-colons, etc
+        'feat', // New feature
+        'fix', // Bug fix
+        'docs', // Documentation only
+        'style', // Formatting, missing semi-colons, etc
         'refactor', // Code change that neither fixes a bug nor adds a feature
-        'perf',     // Performance improvement
-        'test',     // Adding tests
-        'chore',    // Maintenance tasks
-        'ci',       // CI/CD changes
-        'build',    // Build system changes
-        'revert',   // Revert previous commit
+        'perf', // Performance improvement
+        'test', // Adding tests
+        'chore', // Maintenance tasks
+        'ci', // CI/CD changes
+        'build', // Build system changes
+        'revert', // Revert previous commit
       ],
     ],
     // Subject cannot be empty

@@ -17,11 +17,11 @@ describe('Error Handling Middleware', () => {
     mockReq = {
       path: '/test-path',
       method: 'GET',
-      user: { id: 1 }
+      user: { id: 1 },
     };
     mockRes = {
       status: jest.fn().mockReturnThis(),
-      json: jest.fn()
+      json: jest.fn(),
     };
     mockNext = jest.fn();
     logger.error.mockClear(); // Clear mock calls before each test
@@ -35,7 +35,7 @@ describe('Error Handling Middleware', () => {
   describe('errorHandler', () => {
     test('should handle validation errors', () => {
       const error = {
-        array: jest.fn().mockReturnValue([{ msg: 'Invalid value' }])
+        array: jest.fn().mockReturnValue([{ msg: 'Invalid value' }]),
       };
       errorHandler(error, mockReq, mockRes, mockNext);
 
@@ -44,7 +44,7 @@ describe('Error Handling Middleware', () => {
       expect(mockRes.json).toHaveBeenCalledWith({
         success: false,
         error: 'Validation failed',
-        details: [{ msg: 'Invalid value' }]
+        details: [{ msg: 'Invalid value' }],
       });
       expect(mockNext).not.toHaveBeenCalled();
     });
@@ -58,7 +58,7 @@ describe('Error Handling Middleware', () => {
       expect(mockRes.status).toHaveBeenCalledWith(400);
       expect(mockRes.json).toHaveBeenCalledWith({
         success: false,
-        error: 'File too large. Maximum size is 10MB.'
+        error: 'File too large. Maximum size is 10MB.',
       });
       expect(mockNext).not.toHaveBeenCalled();
     });
@@ -72,7 +72,7 @@ describe('Error Handling Middleware', () => {
       expect(mockRes.status).toHaveBeenCalledWith(400);
       expect(mockRes.json).toHaveBeenCalledWith({
         success: false,
-        error: 'Unexpected file field.'
+        error: 'Unexpected file field.',
       });
       expect(mockNext).not.toHaveBeenCalled();
     });
@@ -86,7 +86,7 @@ describe('Error Handling Middleware', () => {
       expect(mockRes.status).toHaveBeenCalledWith(409);
       expect(mockRes.json).toHaveBeenCalledWith({
         success: false,
-        error: 'Resource already exists.'
+        error: 'Resource already exists.',
       });
       expect(mockNext).not.toHaveBeenCalled();
     });
@@ -100,7 +100,7 @@ describe('Error Handling Middleware', () => {
       expect(mockRes.status).toHaveBeenCalledWith(400);
       expect(mockRes.json).toHaveBeenCalledWith({
         success: false,
-        error: 'Referenced resource not found.'
+        error: 'Referenced resource not found.',
       });
       expect(mockNext).not.toHaveBeenCalled();
     });
@@ -115,7 +115,7 @@ describe('Error Handling Middleware', () => {
       expect(mockRes.json).toHaveBeenCalledWith({
         success: false,
         error: 'Something went wrong',
-        stack: error.stack
+        stack: error.stack,
       });
       expect(mockNext).not.toHaveBeenCalled();
     });
@@ -129,7 +129,7 @@ describe('Error Handling Middleware', () => {
       expect(mockRes.json).toHaveBeenCalledWith({
         success: false,
         error: 'Server crash',
-        stack: error.stack
+        stack: error.stack,
       });
       expect(mockNext).not.toHaveBeenCalled();
     });
@@ -143,7 +143,7 @@ describe('Error Handling Middleware', () => {
       expect(mockRes.status).toHaveBeenCalledWith(500);
       expect(mockRes.json).toHaveBeenCalledWith({
         success: false,
-        error: 'Internal server error'
+        error: 'Internal server error',
       });
       expect(mockNext).not.toHaveBeenCalled();
     });
@@ -158,7 +158,7 @@ describe('Error Handling Middleware', () => {
       expect(mockRes.status).toHaveBeenCalledWith(403);
       expect(mockRes.json).toHaveBeenCalledWith({
         success: false,
-        error: 'Forbidden resource'
+        error: 'Forbidden resource',
       });
       expect(mockNext).not.toHaveBeenCalled();
     });
@@ -173,7 +173,7 @@ describe('Error Handling Middleware', () => {
       expect(mockRes.status).toHaveBeenCalledWith(404);
       expect(mockRes.json).toHaveBeenCalledWith({
         success: false,
-        error: 'Route POST /non-existent not found'
+        error: 'Route POST /non-existent not found',
       });
     });
   });

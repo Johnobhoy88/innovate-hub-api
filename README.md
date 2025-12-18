@@ -36,16 +36,16 @@ The API will be available at `http://localhost:3000`.
 
 ## Environment Variables
 
-| Variable | Required | Default | Description |
-|----------|----------|---------|-------------|
-| `PORT` | No | `3000` | Server port |
-| `NODE_ENV` | No | `development` | Environment mode |
-| `JWT_SECRET` | **Yes** | - | Secret for JWT signing (use crypto random in production) |
-| `JWT_EXPIRES_IN` | No | `7d` | Token expiration time |
-| `DATABASE_PATH` | No | `./data/innovate-hub.db` | SQLite database path |
-| `CORS_ORIGINS` | No | `localhost` | Comma-separated allowed origins |
-| `MAX_FILE_SIZE` | No | `10485760` | Max upload size in bytes (10MB) |
-| `UPLOAD_PATH` | No | `./uploads` | File upload directory |
+| Variable         | Required | Default                  | Description                                              |
+| ---------------- | -------- | ------------------------ | -------------------------------------------------------- |
+| `PORT`           | No       | `3000`                   | Server port                                              |
+| `NODE_ENV`       | No       | `development`            | Environment mode                                         |
+| `JWT_SECRET`     | **Yes**  | -                        | Secret for JWT signing (use crypto random in production) |
+| `JWT_EXPIRES_IN` | No       | `7d`                     | Token expiration time                                    |
+| `DATABASE_PATH`  | No       | `./data/innovate-hub.db` | SQLite database path                                     |
+| `CORS_ORIGINS`   | No       | `localhost`              | Comma-separated allowed origins                          |
+| `MAX_FILE_SIZE`  | No       | `10485760`               | Max upload size in bytes (10MB)                          |
+| `UPLOAD_PATH`    | No       | `./uploads`              | File upload directory                                    |
 
 ### Generating a Secure JWT Secret
 
@@ -56,38 +56,43 @@ node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
 ## API Endpoints
 
 ### Authentication
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `POST` | `/api/v1/auth/register` | Register new user |
-| `POST` | `/api/v1/auth/login` | Login and get token |
-| `GET` | `/api/v1/auth/me` | Get current user |
+
+| Method | Endpoint                | Description         |
+| ------ | ----------------------- | ------------------- |
+| `POST` | `/api/v1/auth/register` | Register new user   |
+| `POST` | `/api/v1/auth/login`    | Login and get token |
+| `GET`  | `/api/v1/auth/me`       | Get current user    |
 
 ### Projects
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `GET` | `/api/v1/projects` | List user's projects |
-| `POST` | `/api/v1/projects` | Create project (team_lead only) |
-| `GET` | `/api/v1/projects/:id` | Get project details |
-| `PUT` | `/api/v1/projects/:id` | Update project |
-| `DELETE` | `/api/v1/projects/:id` | Delete project |
+
+| Method   | Endpoint               | Description                     |
+| -------- | ---------------------- | ------------------------------- |
+| `GET`    | `/api/v1/projects`     | List user's projects            |
+| `POST`   | `/api/v1/projects`     | Create project (team_lead only) |
+| `GET`    | `/api/v1/projects/:id` | Get project details             |
+| `PUT`    | `/api/v1/projects/:id` | Update project                  |
+| `DELETE` | `/api/v1/projects/:id` | Delete project                  |
 
 ### Messages
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `GET` | `/api/v1/projects/:id/messages` | Get project messages |
-| `POST` | `/api/v1/projects/:id/messages` | Send message |
+
+| Method | Endpoint                        | Description          |
+| ------ | ------------------------------- | -------------------- |
+| `GET`  | `/api/v1/projects/:id/messages` | Get project messages |
+| `POST` | `/api/v1/projects/:id/messages` | Send message         |
 
 ### Files
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `GET` | `/api/v1/projects/:id/files` | List project files |
-| `POST` | `/api/v1/projects/:id/files` | Upload file |
-| `DELETE` | `/api/v1/projects/:id/files/:fileId` | Delete file |
+
+| Method   | Endpoint                             | Description        |
+| -------- | ------------------------------------ | ------------------ |
+| `GET`    | `/api/v1/projects/:id/files`         | List project files |
+| `POST`   | `/api/v1/projects/:id/files`         | Upload file        |
+| `DELETE` | `/api/v1/projects/:id/files/:fileId` | Delete file        |
 
 ### Health
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `GET` | `/health` | Health check endpoint |
+
+| Method | Endpoint  | Description           |
+| ------ | --------- | --------------------- |
+| `GET`  | `/health` | Health check endpoint |
 
 ## WebSocket Events
 
@@ -95,11 +100,12 @@ Connect to the WebSocket server with authentication:
 
 ```javascript
 const socket = io('https://your-api.com', {
-  auth: { token: 'your-jwt-token' }
+  auth: { token: 'your-jwt-token' },
 });
 ```
 
 ### Events
+
 - `project:join` / `project:leave` - Join/leave project rooms
 - `message:new` / `message:updated` / `message:deleted` - Message events
 - `file:uploaded` / `file:deleted` - File events
@@ -217,9 +223,9 @@ MIT License - see [LICENSE](LICENSE) for details.
 
 For development/testing only:
 
-| Role | Email | Password |
-|------|-------|----------|
-| Team Lead | `lead@innovate.co` | `password123` |
-| Member | `member@innovate.co` | `password123` |
+| Role      | Email                | Password      |
+| --------- | -------------------- | ------------- |
+| Team Lead | `lead@innovate.co`   | `password123` |
+| Member    | `member@innovate.co` | `password123` |
 
 **Note:** Demo data is seeded automatically on first run. Never use these credentials in production.

@@ -17,17 +17,25 @@ describe('RBAC - Role-Based Access Control', () => {
     // Create team lead user
     const passwordHash = bcrypt.hashSync('password123', 10);
 
-    const teamLeadResult = db.prepare(`
+    const teamLeadResult = db
+      .prepare(
+        `
       INSERT INTO users (email, password_hash, first_name, last_name, role)
       VALUES (?, ?, ?, ?, 'team_lead')
-    `).run('teamlead@test.com', passwordHash, 'Team', 'Lead');
+    `
+      )
+      .run('teamlead@test.com', passwordHash, 'Team', 'Lead');
     teamLeadId = teamLeadResult.lastInsertRowid;
 
     // Create member user
-    const memberResult = db.prepare(`
+    const memberResult = db
+      .prepare(
+        `
       INSERT INTO users (email, password_hash, first_name, last_name, role)
       VALUES (?, ?, ?, ?, 'member')
-    `).run('member@test.com', passwordHash, 'Regular', 'Member');
+    `
+      )
+      .run('member@test.com', passwordHash, 'Regular', 'Member');
     memberId = memberResult.lastInsertRowid;
 
     // Login both users
@@ -54,7 +62,7 @@ describe('RBAC - Role-Based Access Control', () => {
         .set('Authorization', `Bearer ${teamLeadToken}`)
         .send({
           name: 'Test Project',
-          description: 'Created by team lead'
+          description: 'Created by team lead',
         });
 
       expect(res.status).toBe(201);
@@ -68,7 +76,7 @@ describe('RBAC - Role-Based Access Control', () => {
         .set('Authorization', `Bearer ${memberToken}`)
         .send({
           name: 'Member Project',
-          description: 'Attempted by member'
+          description: 'Attempted by member',
         });
 
       expect(res.status).toBe(403);
@@ -150,10 +158,14 @@ describe('RBAC - Role-Based Access Control', () => {
     it('should allow team lead to change user roles', async () => {
       // Create a new user to change
       const passwordHash = bcrypt.hashSync('password123', 10);
-      const newUser = db.prepare(`
+      const newUser = db
+        .prepare(
+          `
         INSERT INTO users (email, password_hash, first_name, last_name, role)
         VALUES (?, ?, ?, ?, 'member')
-      `).run('newuser@test.com', passwordHash, 'New', 'User');
+      `
+        )
+        .run('newuser@test.com', passwordHash, 'New', 'User');
 
       const res = await request(app)
         .put(`/api/v1/users/${newUser.lastInsertRowid}/role`)

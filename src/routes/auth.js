@@ -13,12 +13,13 @@ const router = express.Router();
  * POST /api/v1/auth/register
  * Register a new user account
  */
-router.post('/register',
+router.post(
+  '/register',
   [
     body('email').isEmail().normalizeEmail().withMessage('Valid email required'),
     body('password').isLength({ min: 6 }).withMessage('Password must be at least 6 characters'),
     body('first_name').trim().notEmpty().withMessage('First name required'),
-    body('last_name').trim().notEmpty().withMessage('Last name required')
+    body('last_name').trim().notEmpty().withMessage('Last name required'),
   ],
   async (req, res, next) => {
     try {
@@ -27,7 +28,7 @@ router.post('/register',
         return res.status(400).json({
           success: false,
           error: 'Validation failed',
-          details: errors.array()
+          details: errors.array(),
         });
       }
 
@@ -38,7 +39,7 @@ router.post('/register',
       if (existingUser) {
         return res.status(409).json({
           success: false,
-          error: 'Email already registered'
+          error: 'Email already registered',
         });
       }
 
@@ -46,15 +47,23 @@ router.post('/register',
       const passwordHash = await bcrypt.hash(password, 10);
 
       // Create user (default role is 'member')
-      const result = db.prepare(`
+      const result = db
+        .prepare(
+          `
         INSERT INTO users (email, password_hash, first_name, last_name, role)
         VALUES (?, ?, ?, ?, 'member')
-      `).run(email, passwordHash, first_name, last_name);
+      `
+        )
+        .run(email, passwordHash, first_name, last_name);
 
-      const user = db.prepare(`
+      const user = db
+        .prepare(
+          `
         SELECT id, email, first_name, last_name, role, created_at
         FROM users WHERE id = ?
-      `).get(result.lastInsertRowid);
+      `
+        )
+        .get(result.lastInsertRowid);
 
       // Generate JWT
       const token = jwt.sign(
@@ -74,10 +83,10 @@ router.post('/register',
             first_name: user.first_name,
             last_name: user.last_name,
             role: user.role,
-            created_at: user.created_at
+            created_at: user.created_at,
           },
-          token
-        }
+          token,
+        },
       });
     } catch (error) {
       next(error);
@@ -89,10 +98,11 @@ router.post('/register',
  * POST /api/v1/auth/login
  * Authenticate user and return JWT
  */
-router.post('/login',
+router.post(
+  '/login',
   [
     body('email').isEmail().normalizeEmail().withMessage('Valid email required'),
-    body('password').notEmpty().withMessage('Password required')
+    body('password').notEmpty().withMessage('Password required'),
   ],
   async (req, res, next) => {
     try {
@@ -101,29 +111,33 @@ router.post('/login',
         return res.status(400).json({
           success: false,
           error: 'Validation failed',
-          details: errors.array()
+          details: errors.array(),
         });
       }
 
       const { email, password } = req.body;
 
       // Find user
-      const user = db.prepare(`
+      const user = db
+        .prepare(
+          `
         SELECT id, email, password_hash, first_name, last_name, role, active
         FROM users WHERE email = ?
-      `).get(email);
+      `
+        )
+        .get(email);
 
       if (!user) {
         return res.status(401).json({
           success: false,
-          error: 'Invalid email or password'
+          error: 'Invalid email or password',
         });
       }
 
       if (!user.active) {
         return res.status(401).json({
           success: false,
-          error: 'Account is deactivated'
+          error: 'Account is deactivated',
         });
       }
 
@@ -132,7 +146,7 @@ router.post('/login',
       if (!validPassword) {
         return res.status(401).json({
           success: false,
-          error: 'Invalid email or password'
+          error: 'Invalid email or password',
         });
       }
 
@@ -153,10 +167,10 @@ router.post('/login',
             email: user.email,
             first_name: user.first_name,
             last_name: user.last_name,
-            role: user.role
+            role: user.role,
           },
-          token
-        }
+          token,
+        },
       });
     } catch (error) {
       next(error);
@@ -169,14 +183,18 @@ router.post('/login',
  * Get current authenticated user
  */
 router.get('/me', authenticate, (req, res) => {
-  const user = db.prepare(`
+  const user = db
+    .prepare(
+      `
     SELECT id, email, first_name, last_name, role, avatar, created_at, updated_at
     FROM users WHERE id = ?
-  `).get(req.user.id);
+  `
+    )
+    .get(req.user.id);
 
   res.json({
     success: true,
-    data: { user }
+    data: { user },
   });
 });
 
@@ -184,12 +202,13 @@ router.get('/me', authenticate, (req, res) => {
  * PUT /api/v1/auth/me
  * Update current user profile
  */
-router.put('/me',
+router.put(
+  '/me',
   authenticate,
   [
     body('first_name').optional().trim().notEmpty().withMessage('First name cannot be empty'),
     body('last_name').optional().trim().notEmpty().withMessage('Last name cannot be empty'),
-    body('avatar').optional().isURL().withMessage('Avatar must be a valid URL')
+    body('avatar').optional().isURL().withMessage('Avatar must be a valid URL'),
   ],
   (req, res, next) => {
     try {
@@ -198,7 +217,7 @@ router.put('/me',
         return res.status(400).json({
           success: false,
           error: 'Validation failed',
-          details: errors.array()
+          details: errors.array(),
         });
       }
 
@@ -222,25 +241,31 @@ router.put('/me',
       if (updates.length === 0) {
         return res.status(400).json({
           success: false,
-          error: 'No fields to update'
+          error: 'No fields to update',
         });
       }
 
       updates.push("updated_at = datetime('now')");
       values.push(req.user.id);
 
-      db.prepare(`
+      db.prepare(
+        `
         UPDATE users SET ${updates.join(', ')} WHERE id = ?
-      `).run(...values);
+      `
+      ).run(...values);
 
-      const user = db.prepare(`
+      const user = db
+        .prepare(
+          `
         SELECT id, email, first_name, last_name, role, avatar, created_at, updated_at
         FROM users WHERE id = ?
-      `).get(req.user.id);
+      `
+        )
+        .get(req.user.id);
 
       res.json({
         success: true,
-        data: { user }
+        data: { user },
       });
     } catch (error) {
       next(error);
@@ -252,11 +277,14 @@ router.put('/me',
  * POST /api/v1/auth/change-password
  * Change current user's password
  */
-router.post('/change-password',
+router.post(
+  '/change-password',
   authenticate,
   [
     body('current_password').notEmpty().withMessage('Current password required'),
-    body('new_password').isLength({ min: 6 }).withMessage('New password must be at least 6 characters')
+    body('new_password')
+      .isLength({ min: 6 })
+      .withMessage('New password must be at least 6 characters'),
   ],
   async (req, res, next) => {
     try {
@@ -265,7 +293,7 @@ router.post('/change-password',
         return res.status(400).json({
           success: false,
           error: 'Validation failed',
-          details: errors.array()
+          details: errors.array(),
         });
       }
 
@@ -279,7 +307,7 @@ router.post('/change-password',
       if (!validPassword) {
         return res.status(401).json({
           success: false,
-          error: 'Current password is incorrect'
+          error: 'Current password is incorrect',
         });
       }
 
@@ -287,15 +315,17 @@ router.post('/change-password',
       const newPasswordHash = await bcrypt.hash(new_password, 10);
 
       // Update password
-      db.prepare(`
+      db.prepare(
+        `
         UPDATE users SET password_hash = ?, updated_at = datetime('now') WHERE id = ?
-      `).run(newPasswordHash, req.user.id);
+      `
+      ).run(newPasswordHash, req.user.id);
 
       logger.info('User changed password', { userId: req.user.id });
 
       res.json({
         success: true,
-        message: 'Password changed successfully'
+        message: 'Password changed successfully',
       });
     } catch (error) {
       next(error);

@@ -12,7 +12,7 @@ jest.mock('fs', () => ({
 // Mock sql.js
 jest.mock('sql.js', () => {
   return jest.fn().mockResolvedValue({
-    Database: jest.fn()
+    Database: jest.fn(),
   });
 });
 
@@ -25,10 +25,10 @@ describe('Database Wrapper Unit Tests', () => {
     jest.resetModules();
     process.env.DATABASE_PATH = './test.db';
     process.env.NODE_ENV = 'test';
-    
+
     // Require module
     databaseModule = require('../../src/models/database');
-    
+
     // We need to intercept the creation of the SQL.Database
     const SQL = await require('sql.js')();
     SQL.Database.mockImplementation(() => {
@@ -38,7 +38,7 @@ describe('Database Wrapper Unit Tests', () => {
         exec: jest.fn(),
         export: jest.fn(),
         close: jest.fn(),
-        getRowsModified: jest.fn()
+        getRowsModified: jest.fn(),
       };
     });
 
@@ -58,7 +58,7 @@ describe('Database Wrapper Unit Tests', () => {
       mockSqlDb.getRowsModified.mockReturnValue(1);
 
       const result = database.prepare('INSERT INTO test VALUES (?)').run('val');
-      
+
       expect(mockSqlDb.run).toHaveBeenCalledWith('INSERT INTO test VALUES (?)', ['val']);
       expect(result).toEqual({ changes: 1, lastInsertRowid: 123 });
     });
@@ -78,7 +78,7 @@ describe('Database Wrapper Unit Tests', () => {
         bind: jest.fn(),
         step: jest.fn().mockReturnValue(true),
         getAsObject: jest.fn().mockReturnValue({ id: 1, name: 'Test' }),
-        free: jest.fn()
+        free: jest.fn(),
       };
       mockSqlDb.prepare.mockReturnValue(mockStmt);
 
@@ -94,7 +94,7 @@ describe('Database Wrapper Unit Tests', () => {
       const mockStmt = {
         bind: jest.fn(),
         step: jest.fn().mockReturnValue(false),
-        free: jest.fn()
+        free: jest.fn(),
       };
       mockSqlDb.prepare.mockReturnValue(mockStmt);
 
@@ -117,14 +117,13 @@ describe('Database Wrapper Unit Tests', () => {
     it('should execute all() and return multiple rows', () => {
       const mockStmt = {
         bind: jest.fn(),
-        step: jest.fn()
+        step: jest
+          .fn()
           .mockReturnValueOnce(true)
           .mockReturnValueOnce(true)
           .mockReturnValueOnce(false),
-        getAsObject: jest.fn()
-          .mockReturnValueOnce({ id: 1 })
-          .mockReturnValueOnce({ id: 2 }),
-        free: jest.fn()
+        getAsObject: jest.fn().mockReturnValueOnce({ id: 1 }).mockReturnValueOnce({ id: 2 }),
+        free: jest.fn(),
       };
       mockSqlDb.prepare.mockReturnValue(mockStmt);
 

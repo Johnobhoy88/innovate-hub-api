@@ -14,43 +14,36 @@ describe('Projects API', () => {
     db = database.db;
 
     // Lead user
-    let res = await request(app)
-      .post('/api/v1/auth/register')
-      .send({
-        email: 'proj-lead@test.com',
-        password: 'password123',
-        first_name: 'Project',
-        last_name: 'Lead'
-      });
+    let res = await request(app).post('/api/v1/auth/register').send({
+      email: 'proj-lead@test.com',
+      password: 'password123',
+      first_name: 'Project',
+      last_name: 'Lead',
+    });
     leadId = res.body.data.user.id;
-    db.prepare("UPDATE users SET role = 'team_lead' WHERE email = ?")
-      .run('proj-lead@test.com');
+    db.prepare("UPDATE users SET role = 'team_lead' WHERE email = ?").run('proj-lead@test.com');
     res = await request(app)
       .post('/api/v1/auth/login')
       .send({ email: 'proj-lead@test.com', password: 'password123' });
     leadToken = res.body.data.token;
 
     // Member user
-    res = await request(app)
-      .post('/api/v1/auth/register')
-      .send({
-        email: 'proj-member@test.com',
-        password: 'password123',
-        first_name: 'Project',
-        last_name: 'Member'
-      });
+    res = await request(app).post('/api/v1/auth/register').send({
+      email: 'proj-member@test.com',
+      password: 'password123',
+      first_name: 'Project',
+      last_name: 'Member',
+    });
     memberToken = res.body.data.token;
     memberId = res.body.data.user.id;
 
     // Create another member for available-users test
-    await request(app)
-      .post('/api/v1/auth/register')
-      .send({
-        email: 'proj-available@test.com',
-        password: 'password123',
-        first_name: 'Available',
-        last_name: 'User'
-      });
+    await request(app).post('/api/v1/auth/register').send({
+      email: 'proj-available@test.com',
+      password: 'password123',
+      first_name: 'Available',
+      last_name: 'User',
+    });
   });
 
   afterAll(async () => {
@@ -131,8 +124,7 @@ describe('Projects API', () => {
     });
 
     it('should require authentication', async () => {
-      const res = await request(app)
-        .get('/api/v1/projects');
+      const res = await request(app).get('/api/v1/projects');
 
       expect(res.status).toBe(401);
     });
@@ -288,14 +280,12 @@ describe('Projects API', () => {
 
     beforeAll(async () => {
       // Create a member to add and remove
-      let res = await request(app)
-        .post('/api/v1/auth/register')
-        .send({
-          email: 'remove-me@test.com',
-          password: 'password123',
-          first_name: 'Remove',
-          last_name: 'Me'
-        });
+      let res = await request(app).post('/api/v1/auth/register').send({
+        email: 'remove-me@test.com',
+        password: 'password123',
+        first_name: 'Remove',
+        last_name: 'Me',
+      });
       addedMemberId = res.body.data.user.id;
 
       // Create project

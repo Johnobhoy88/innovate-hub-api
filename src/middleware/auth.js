@@ -14,7 +14,7 @@ const authenticate = (req, res, next) => {
     if (!authHeader || !authHeader.startsWith('Bearer ')) {
       return res.status(401).json({
         success: false,
-        error: 'Access denied. No token provided.'
+        error: 'Access denied. No token provided.',
       });
     }
 
@@ -22,15 +22,19 @@ const authenticate = (req, res, next) => {
     const decoded = jwt.verify(token, config.jwt.secret);
 
     // Verify user still exists and is active
-    const user = db.prepare(`
+    const user = db
+      .prepare(
+        `
       SELECT id, email, first_name, last_name, role, active
       FROM users WHERE id = ?
-    `).get(decoded.userId);
+    `
+      )
+      .get(decoded.userId);
 
     if (!user || !user.active) {
       return res.status(401).json({
         success: false,
-        error: 'User not found or inactive.'
+        error: 'User not found or inactive.',
       });
     }
 
@@ -39,7 +43,7 @@ const authenticate = (req, res, next) => {
       email: user.email,
       firstName: user.first_name,
       lastName: user.last_name,
-      role: user.role
+      role: user.role,
     };
 
     next();
@@ -49,13 +53,13 @@ const authenticate = (req, res, next) => {
     if (error.name === 'TokenExpiredError') {
       return res.status(401).json({
         success: false,
-        error: 'Token expired. Please log in again.'
+        error: 'Token expired. Please log in again.',
       });
     }
 
     return res.status(401).json({
       success: false,
-      error: 'Invalid token.'
+      error: 'Invalid token.',
     });
   }
 };
@@ -69,7 +73,7 @@ const requireRole = (...allowedRoles) => {
     if (!req.user) {
       return res.status(401).json({
         success: false,
-        error: 'Authentication required.'
+        error: 'Authentication required.',
       });
     }
 
@@ -77,12 +81,12 @@ const requireRole = (...allowedRoles) => {
       logger.warn('Role access denied', {
         userId: req.user.id,
         userRole: req.user.role,
-        requiredRoles: allowedRoles
+        requiredRoles: allowedRoles,
       });
 
       return res.status(403).json({
         success: false,
-        error: 'Access denied. Insufficient permissions.'
+        error: 'Access denied. Insufficient permissions.',
       });
     }
 
@@ -100,26 +104,30 @@ const requireProjectAccess = (req, res, next) => {
   if (!projectId) {
     return res.status(400).json({
       success: false,
-      error: 'Project ID required.'
+      error: 'Project ID required.',
     });
   }
 
-  const membership = db.prepare(`
+  const membership = db
+    .prepare(
+      `
     SELECT pm.project_role, p.id as project_id
     FROM project_members pm
     JOIN projects p ON p.id = pm.project_id
     WHERE pm.project_id = ? AND pm.user_id = ?
-  `).get(projectId, req.user.id);
+  `
+    )
+    .get(projectId, req.user.id);
 
   if (!membership) {
     logger.warn('Project access denied', {
       userId: req.user.id,
-      projectId: projectId
+      projectId: projectId,
     });
 
     return res.status(403).json({
       success: false,
-      error: 'Access denied. You are not a member of this project.'
+      error: 'Access denied. You are not a member of this project.',
     });
   }
 
@@ -133,15 +141,19 @@ const requireProjectAccess = (req, res, next) => {
 const requireProjectOwner = (req, res, next) => {
   const projectId = req.params.projectId || req.body.project_id;
 
-  const membership = db.prepare(`
+  const membership = db
+    .prepare(
+      `
     SELECT project_role FROM project_members
     WHERE project_id = ? AND user_id = ?
-  `).get(projectId, req.user.id);
+  `
+    )
+    .get(projectId, req.user.id);
 
   if (!membership || membership.project_role !== 'owner') {
     return res.status(403).json({
       success: false,
-      error: 'Access denied. Project owner permission required.'
+      error: 'Access denied. Project owner permission required.',
     });
   }
 
@@ -152,5 +164,5 @@ module.exports = {
   authenticate,
   requireRole,
   requireProjectAccess,
-  requireProjectOwner
+  requireProjectOwner,
 };

@@ -9,7 +9,7 @@ const getDb = () => database.db;
 /**
  * Initialize WebSocket handling with Socket.io
  */
-const initializeWebSocket = (io) => {
+const initializeWebSocket = io => {
   // Authentication middleware for socket connections
   io.use((socket, next) => {
     try {
@@ -22,10 +22,14 @@ const initializeWebSocket = (io) => {
       const decoded = jwt.verify(token, config.jwt.secret);
 
       // Verify user exists and is active
-      const user = getDb().prepare(`
+      const user = getDb()
+        .prepare(
+          `
         SELECT id, email, first_name, last_name, role, active
         FROM users WHERE id = ?
-      `).get(decoded.userId);
+      `
+        )
+        .get(decoded.userId);
 
       if (!user || !user.active) {
         return next(new Error('User not found or inactive'));
@@ -36,7 +40,7 @@ const initializeWebSocket = (io) => {
         email: user.email,
         firstName: user.first_name,
         lastName: user.last_name,
-        role: user.role
+        role: user.role,
       };
 
       next();
@@ -46,11 +50,11 @@ const initializeWebSocket = (io) => {
     }
   });
 
-  io.on('connection', (socket) => {
+  io.on('connection', socket => {
     logger.info('Client connected', {
       socketId: socket.id,
       userId: socket.user.id,
-      email: socket.user.email
+      email: socket.user.email,
     });
 
     // Track which projects this socket is in
@@ -63,10 +67,14 @@ const initializeWebSocket = (io) => {
     socket.on('project:join', async ({ projectId }) => {
       try {
         // Verify user has access to project
-        const membership = getDb().prepare(`
+        const membership = getDb()
+          .prepare(
+            `
           SELECT project_role FROM project_members
           WHERE project_id = ? AND user_id = ?
-        `).get(projectId, socket.user.id);
+        `
+          )
+          .get(projectId, socket.user.id);
 
         if (!membership) {
           socket.emit('error', { message: 'Access denied to this project' });
@@ -80,19 +88,19 @@ const initializeWebSocket = (io) => {
         // Notify others in the room
         socket.to(roomName).emit('user:joined', {
           user: socket.user,
-          projectId
+          projectId,
         });
 
         // Confirm join to the client
         socket.emit('project:joined', {
           projectId,
-          role: membership.project_role
+          role: membership.project_role,
         });
 
         logger.debug('User joined project room', {
           userId: socket.user.id,
           projectId,
-          roomName
+          roomName,
         });
       } catch (error) {
         logger.error('Error joining project room', { error: error.message });
@@ -112,14 +120,14 @@ const initializeWebSocket = (io) => {
       // Notify others
       socket.to(roomName).emit('user:left', {
         user: socket.user,
-        projectId
+        projectId,
       });
 
       socket.emit('project:left', { projectId });
 
       logger.debug('User left project room', {
         userId: socket.user.id,
-        projectId
+        projectId,
       });
     });
 
@@ -139,10 +147,14 @@ const initializeWebSocket = (io) => {
         }
 
         // Verify access again (in case of stale connection)
-        const membership = getDb().prepare(`
+        const membership = getDb()
+          .prepare(
+            `
           SELECT project_role FROM project_members
           WHERE project_id = ? AND user_id = ?
-        `).get(projectId, socket.user.id);
+        `
+          )
+          .get(projectId, socket.user.id);
 
         if (!membership) {
           socket.emit('error', { message: 'Access denied' });
@@ -150,13 +162,19 @@ const initializeWebSocket = (io) => {
         }
 
         // Save message to database
-        const result = getDb().prepare(`
+        const result = getDb()
+          .prepare(
+            `
           INSERT INTO messages (project_id, user_id, content, message_type)
           VALUES (?, ?, ?, 'text')
-        `).run(projectId, socket.user.id, content);
+        `
+          )
+          .run(projectId, socket.user.id, content);
 
         // Get full message with user info
-        const message = getDb().prepare(`
+        const message = getDb()
+          .prepare(
+            `
           SELECT
             m.id,
             m.project_id,
@@ -172,10 +190,14 @@ const initializeWebSocket = (io) => {
           FROM messages m
           JOIN users u ON u.id = m.user_id
           WHERE m.id = ?
-        `).get(result.lastInsertRowid);
+        `
+          )
+          .get(result.lastInsertRowid);
 
         // Update project's updated_at
-        getDb().prepare("UPDATE projects SET updated_at = datetime('now') WHERE id = ?").run(projectId);
+        getDb()
+          .prepare("UPDATE projects SET updated_at = datetime('now') WHERE id = ?")
+          .run(projectId);
 
         // Broadcast to all in room (including sender)
         io.to(roomName).emit('message:new', message);
@@ -183,7 +205,7 @@ const initializeWebSocket = (io) => {
         logger.debug('Message sent via WebSocket', {
           messageId: message.id,
           projectId,
-          userId: socket.user.id
+          userId: socket.user.id,
         });
       } catch (error) {
         logger.error('Error sending message', { error: error.message });
@@ -200,7 +222,7 @@ const initializeWebSocket = (io) => {
       if (socket.projectRooms.has(roomName)) {
         socket.to(roomName).emit('typing:started', {
           user: socket.user,
-          projectId
+          projectId,
         });
       }
     });
@@ -210,7 +232,7 @@ const initializeWebSocket = (io) => {
       if (socket.projectRooms.has(roomName)) {
         socket.to(roomName).emit('typing:stopped', {
           user: socket.user,
-          projectId
+          projectId,
         });
       }
     });
@@ -226,7 +248,7 @@ const initializeWebSocket = (io) => {
 
       socket.emit('project:online-users', {
         projectId,
-        users: onlineUsers
+        users: onlineUsers,
       });
     });
 
@@ -238,24 +260,24 @@ const initializeWebSocket = (io) => {
       socket.projectRooms.forEach(roomName => {
         socket.to(roomName).emit('user:left', {
           user: socket.user,
-          projectId: roomName.replace('project:', '')
+          projectId: roomName.replace('project:', ''),
         });
       });
 
       logger.info('Client disconnected', {
         socketId: socket.id,
-        userId: socket.user.id
+        userId: socket.user.id,
       });
     });
 
     /**
      * Handle errors
      */
-    socket.on('error', (error) => {
+    socket.on('error', error => {
       logger.error('Socket error', {
         socketId: socket.id,
         userId: socket.user?.id,
-        error: error.message
+        error: error.message,
       });
     });
   });

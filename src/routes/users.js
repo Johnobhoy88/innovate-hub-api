@@ -13,12 +13,13 @@ router.use(authenticate);
  * GET /api/v1/users
  * List all users (for adding to projects)
  */
-router.get('/',
+router.get(
+  '/',
   [
     query('search').optional().trim(),
     query('role').optional().isIn(['team_lead', 'member']),
     query('page').optional().isInt({ min: 1 }).toInt(),
-    query('limit').optional().isInt({ min: 1, max: 100 }).toInt()
+    query('limit').optional().isInt({ min: 1, max: 100 }).toInt(),
   ],
   (req, res, next) => {
     try {
@@ -44,12 +45,18 @@ router.get('/',
       }
 
       // Get total count
-      const { total } = db.prepare(`
+      const { total } = db
+        .prepare(
+          `
         SELECT COUNT(*) as total FROM users ${whereClause}
-      `).get(...params);
+      `
+        )
+        .get(...params);
 
       // Get users (exclude password hash)
-      const users = db.prepare(`
+      const users = db
+        .prepare(
+          `
         SELECT
           id,
           email,
@@ -62,7 +69,9 @@ router.get('/',
         ${whereClause}
         ORDER BY first_name, last_name
         LIMIT ? OFFSET ?
-      `).all(...params, limit, offset);
+      `
+        )
+        .all(...params, limit, offset);
 
       res.json({
         success: true,
@@ -72,9 +81,9 @@ router.get('/',
             page,
             limit,
             total,
-            total_pages: Math.ceil(total / limit)
-          }
-        }
+            total_pages: Math.ceil(total / limit),
+          },
+        },
       });
     } catch (error) {
       next(error);
@@ -86,13 +95,13 @@ router.get('/',
  * GET /api/v1/users/:userId
  * Get single user details
  */
-router.get('/:userId',
-  param('userId').isInt().toInt(),
-  (req, res, next) => {
-    try {
-      const { userId } = req.params;
+router.get('/:userId', param('userId').isInt().toInt(), (req, res, next) => {
+  try {
+    const { userId } = req.params;
 
-      const user = db.prepare(`
+    const user = db
+      .prepare(
+        `
         SELECT
           id,
           email,
@@ -103,17 +112,21 @@ router.get('/:userId',
           created_at
         FROM users
         WHERE id = ? AND active = 1
-      `).get(userId);
+      `
+      )
+      .get(userId);
 
-      if (!user) {
-        return res.status(404).json({
-          success: false,
-          error: 'User not found'
-        });
-      }
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        error: 'User not found',
+      });
+    }
 
-      // Get user's projects (that current user also has access to)
-      const sharedProjects = db.prepare(`
+    // Get user's projects (that current user also has access to)
+    const sharedProjects = db
+      .prepare(
+        `
         SELECT DISTINCT
           p.id,
           p.name,
@@ -122,26 +135,28 @@ router.get('/:userId',
         JOIN project_members pm1 ON pm1.project_id = p.id AND pm1.user_id = ?
         JOIN project_members pm2 ON pm2.project_id = p.id AND pm2.user_id = ?
         ORDER BY p.name
-      `).all(userId, req.user.id);
+      `
+      )
+      .all(userId, req.user.id);
 
-      res.json({
-        success: true,
-        data: {
-          user,
-          shared_projects: sharedProjects
-        }
-      });
-    } catch (error) {
-      next(error);
-    }
+    res.json({
+      success: true,
+      data: {
+        user,
+        shared_projects: sharedProjects,
+      },
+    });
+  } catch (error) {
+    next(error);
   }
-);
+});
 
 /**
  * PUT /api/v1/users/:userId/role
  * Update user role (Team Lead only, admin function)
  */
-router.put('/:userId/role',
+router.put(
+  '/:userId/role',
   param('userId').isInt().toInt(),
   requireRole('team_lead'),
   (req, res, next) => {
@@ -152,7 +167,7 @@ router.put('/:userId/role',
       if (!['team_lead', 'member'].includes(role)) {
         return res.status(400).json({
           success: false,
-          error: 'Invalid role. Must be team_lead or member'
+          error: 'Invalid role. Must be team_lead or member',
         });
       }
 
@@ -160,7 +175,7 @@ router.put('/:userId/role',
       if (userId === req.user.id) {
         return res.status(400).json({
           success: false,
-          error: 'Cannot change your own role'
+          error: 'Cannot change your own role',
         });
       }
 
@@ -168,24 +183,30 @@ router.put('/:userId/role',
       if (!user) {
         return res.status(404).json({
           success: false,
-          error: 'User not found'
+          error: 'User not found',
         });
       }
 
-      db.prepare(`
+      db.prepare(
+        `
         UPDATE users SET role = ?, updated_at = datetime('now') WHERE id = ?
-      `).run(role, userId);
+      `
+      ).run(role, userId);
 
       logger.info('User role updated', { userId, newRole: role, updatedBy: req.user.id });
 
-      const updatedUser = db.prepare(`
+      const updatedUser = db
+        .prepare(
+          `
         SELECT id, email, first_name, last_name, role, avatar, created_at, updated_at
         FROM users WHERE id = ?
-      `).get(userId);
+      `
+        )
+        .get(userId);
 
       res.json({
         success: true,
-        data: { user: updatedUser }
+        data: { user: updatedUser },
       });
     } catch (error) {
       next(error);

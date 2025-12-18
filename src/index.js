@@ -22,27 +22,31 @@ const io = new Server(server, {
   cors: {
     origin: config.cors.origins,
     methods: ['GET', 'POST'],
-    credentials: true
+    credentials: true,
   },
   pingInterval: config.websocket.pingInterval,
-  pingTimeout: config.websocket.pingTimeout
+  pingTimeout: config.websocket.pingTimeout,
 });
 
 // Make io accessible to routes for broadcasting
 app.set('io', io);
 
 // Security middleware
-app.use(helmet({
-  crossOriginResourcePolicy: { policy: 'cross-origin' }
-}));
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+  })
+);
 
 // CORS configuration
-app.use(cors({
-  origin: config.cors.origins,
-  credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization']
-}));
+app.use(
+  cors({
+    origin: config.cors.origins,
+    credentials: true,
+    methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+  })
+);
 
 // Body parsing
 app.use(express.json({ limit: '10mb' }));
@@ -52,7 +56,7 @@ app.use(express.urlencoded({ extended: true }));
 app.use((req, res, next) => {
   logger.debug(`${req.method} ${req.path}`, {
     query: req.query,
-    body: req.method !== 'GET' ? '[body]' : undefined
+    body: req.method !== 'GET' ? '[body]' : undefined,
   });
   next();
 });
@@ -63,7 +67,7 @@ app.get('/health', (req, res) => {
     success: true,
     status: 'healthy',
     timestamp: new Date().toISOString(),
-    version: '1.0.0'
+    version: '1.0.0',
   });
 });
 
@@ -78,15 +82,23 @@ app.get('/api/v1', (req, res) => {
       projects: '/api/v1/projects',
       messages: '/api/v1/projects/:projectId/messages',
       files: '/api/v1/projects/:projectId/files',
-      users: '/api/v1/users'
+      users: '/api/v1/users',
     },
     websocket: {
       url: `ws://localhost:${config.port}`,
       events: {
         incoming: ['project:join', 'project:leave', 'message:send', 'typing:start', 'typing:stop'],
-        outgoing: ['message:new', 'message:updated', 'message:deleted', 'file:uploaded', 'file:deleted', 'user:joined', 'user:left']
-      }
-    }
+        outgoing: [
+          'message:new',
+          'message:updated',
+          'message:deleted',
+          'file:uploaded',
+          'file:deleted',
+          'user:joined',
+          'user:left',
+        ],
+      },
+    },
   });
 });
 
@@ -95,7 +107,9 @@ let isServerListening = false;
 
 // Initialize database, schema, routes, and middleware
 const setupApp = async () => {
-  if (isAppInitialized) {return;}
+  if (isAppInitialized) {
+    return;
+  }
 
   await initDatabase();
   initSchema();
@@ -167,7 +181,7 @@ const startServer = async (options = {}) => {
               `Health:    http://localhost:${resolvedPort}/health`,
               'Test credentials:',
               '  Team Lead: lead@innovate.co / password123',
-              '  Member:    member@innovate.co / password123'
+              '  Member:    member@innovate.co / password123',
             ].join('\n')
           );
         }
@@ -188,7 +202,7 @@ const stopServer = async () => {
   }
 
   if (server && server.listening) {
-    await new Promise((resolve) => server.close(resolve));
+    await new Promise(resolve => server.close(resolve));
   }
 
   isServerListening = false;
@@ -222,7 +236,7 @@ process.on('SIGINT', shutdown);
 
 // Start the server unless running tests
 if (config.nodeEnv !== 'test') {
-  startServer().catch((error) => {
+  startServer().catch(error => {
     logger.error('Failed to start server', { error: error.message, stack: error.stack });
     process.exit(1);
   });

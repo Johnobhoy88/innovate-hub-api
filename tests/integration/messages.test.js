@@ -17,43 +17,36 @@ describe('Messages API', () => {
     db = database.db;
 
     // Lead user
-    let res = await request(app)
-      .post('/api/v1/auth/register')
-      .send({
-        email: 'msg-lead@test.com',
-        password: 'password123',
-        first_name: 'Message',
-        last_name: 'Lead'
-      });
+    let res = await request(app).post('/api/v1/auth/register').send({
+      email: 'msg-lead@test.com',
+      password: 'password123',
+      first_name: 'Message',
+      last_name: 'Lead',
+    });
     _leadId = res.body.data.user.id;
-    db.prepare("UPDATE users SET role = 'team_lead' WHERE email = ?")
-      .run('msg-lead@test.com');
+    db.prepare("UPDATE users SET role = 'team_lead' WHERE email = ?").run('msg-lead@test.com');
     res = await request(app)
       .post('/api/v1/auth/login')
       .send({ email: 'msg-lead@test.com', password: 'password123' });
     leadToken = res.body.data.token;
 
     // Member user
-    res = await request(app)
-      .post('/api/v1/auth/register')
-      .send({
-        email: 'msg-member@test.com',
-        password: 'password123',
-        first_name: 'Message',
-        last_name: 'Member'
-      });
+    res = await request(app).post('/api/v1/auth/register').send({
+      email: 'msg-member@test.com',
+      password: 'password123',
+      first_name: 'Message',
+      last_name: 'Member',
+    });
     memberToken = res.body.data.token;
     memberId = res.body.data.user.id;
 
     // Another member
-    res = await request(app)
-      .post('/api/v1/auth/register')
-      .send({
-        email: 'msg-member2@test.com',
-        password: 'password123',
-        first_name: 'Message',
-        last_name: 'MemberTwo'
-      });
+    res = await request(app).post('/api/v1/auth/register').send({
+      email: 'msg-member2@test.com',
+      password: 'password123',
+      first_name: 'Message',
+      last_name: 'MemberTwo',
+    });
     otherMemberToken = res.body.data.token;
     otherMemberId = res.body.data.user.id;
 
@@ -127,8 +120,9 @@ describe('Messages API', () => {
       expect(res.status).toBe(200);
       // Should return messages older than the middle message
       res.body.data.messages.forEach(msg => {
-        expect(new Date(msg.created_at).getTime())
-          .toBeLessThan(new Date(middleMessage.created_at).getTime());
+        expect(new Date(msg.created_at).getTime()).toBeLessThan(
+          new Date(middleMessage.created_at).getTime()
+        );
       });
     });
 
@@ -150,14 +144,14 @@ describe('Messages API', () => {
       expect(res.status).toBe(200);
       // Should return messages newer than the middle message
       res.body.data.messages.forEach(msg => {
-        expect(new Date(msg.created_at).getTime())
-          .toBeGreaterThan(new Date(middleMessage.created_at).getTime());
+        expect(new Date(msg.created_at).getTime()).toBeGreaterThan(
+          new Date(middleMessage.created_at).getTime()
+        );
       });
     });
 
     it('should require authentication', async () => {
-      const res = await request(app)
-        .get(`/api/v1/projects/${projectId}/messages`);
+      const res = await request(app).get(`/api/v1/projects/${projectId}/messages`);
 
       expect(res.status).toBe(401);
     });

@@ -16,42 +16,35 @@ describe('Files API', () => {
     db = database.db;
 
     // Lead user
-    await request(app)
-      .post('/api/v1/auth/register')
-      .send({
-        email: 'files-lead@test.com',
-        password: 'password123',
-        first_name: 'Files',
-        last_name: 'Lead'
-      });
-    db.prepare("UPDATE users SET role = 'team_lead' WHERE email = ?")
-      .run('files-lead@test.com');
+    await request(app).post('/api/v1/auth/register').send({
+      email: 'files-lead@test.com',
+      password: 'password123',
+      first_name: 'Files',
+      last_name: 'Lead',
+    });
+    db.prepare("UPDATE users SET role = 'team_lead' WHERE email = ?").run('files-lead@test.com');
     let res = await request(app)
       .post('/api/v1/auth/login')
       .send({ email: 'files-lead@test.com', password: 'password123' });
     leadToken = res.body.data.token;
 
     // Member user
-    res = await request(app)
-      .post('/api/v1/auth/register')
-      .send({
-        email: 'files-member@test.com',
-        password: 'password123',
-        first_name: 'Files',
-        last_name: 'Member'
-      });
+    res = await request(app).post('/api/v1/auth/register').send({
+      email: 'files-member@test.com',
+      password: 'password123',
+      first_name: 'Files',
+      last_name: 'Member',
+    });
     memberToken = res.body.data.token;
     const memberId = res.body.data.user.id;
 
     // Another member
-    res = await request(app)
-      .post('/api/v1/auth/register')
-      .send({
-        email: 'files-member2@test.com',
-        password: 'password123',
-        first_name: 'Files',
-        last_name: 'MemberTwo'
-      });
+    res = await request(app).post('/api/v1/auth/register').send({
+      email: 'files-member2@test.com',
+      password: 'password123',
+      first_name: 'Files',
+      last_name: 'MemberTwo',
+    });
     otherMemberToken = res.body.data.token;
     const otherMemberId = res.body.data.user.id;
 
@@ -247,8 +240,7 @@ describe('Files API', () => {
 
   it('should require authentication for file operations', async () => {
     // List files
-    let res = await request(app)
-      .get(`/api/v1/projects/${projectId}/files`);
+    let res = await request(app).get(`/api/v1/projects/${projectId}/files`);
     expect(res.status).toBe(401);
 
     // Upload file

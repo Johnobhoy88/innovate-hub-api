@@ -4,11 +4,7 @@ module.exports = {
     es2021: true,
     jest: true,
   },
-  extends: [
-    'eslint:recommended',
-    'plugin:security/recommended-legacy',
-    'prettier',
-  ],
+  extends: ['eslint:recommended', 'plugin:security/recommended-legacy', 'prettier'],
   plugins: ['security'],
   parserOptions: {
     ecmaVersion: 'latest',
@@ -25,8 +21,8 @@ module.exports = {
     'security/detect-non-literal-fs-filename': 'off', // We validate paths
 
     // Best practices
-    'eqeqeq': ['error', 'always'],
-    'curly': ['error', 'all'],
+    eqeqeq: ['error', 'always'],
+    curly: ['error', 'all'],
     'no-var': 'error',
     'prefer-const': 'error',
     'no-throw-literal': 'error',
