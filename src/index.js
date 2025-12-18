@@ -95,7 +95,7 @@ let isServerListening = false;
 
 // Initialize database, schema, routes, and middleware
 const setupApp = async () => {
-  if (isAppInitialized) return;
+  if (isAppInitialized) {return;}
 
   await initDatabase();
   initSchema();

@@ -101,8 +101,8 @@ describe('WebSocket Messaging & File Events', () => {
   });
 
   afterAll(async () => {
-    if (leadSocket?.connected) leadSocket.disconnect();
-    if (memberSocket?.connected) memberSocket.disconnect();
+    if (leadSocket?.connected) {leadSocket.disconnect();}
+    if (memberSocket?.connected) {memberSocket.disconnect();}
     if (ioRef) {
       ioRef.close();
     }

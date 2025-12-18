@@ -37,7 +37,7 @@ describe('Users API', () => {
     database.db.prepare("UPDATE users SET role = 'team_lead' WHERE id = ?").run(user1Id);
 
     // User 2: Member
-    const registerMember = await request(app)
+    const _registerMember = await request(app)
       .post('/api/v1/auth/register')
       .send({
         email: 'member-users@test.com',
@@ -57,7 +57,7 @@ describe('Users API', () => {
     user2Id = loginMember.body.data.user.id;
 
     // User 3: Another Member (for search/list tests)
-    const registerMember2 = await request(app)
+    const _registerMember2 = await request(app)
       .post('/api/v1/auth/register')
       .send({
         email: 'search-target@test.com',

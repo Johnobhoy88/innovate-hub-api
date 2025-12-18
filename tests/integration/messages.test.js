@@ -7,7 +7,7 @@ describe('Messages API', () => {
   let leadToken;
   let memberToken;
   let otherMemberToken;
-  let leadId;
+  let _leadId;
   let memberId;
   let otherMemberId;
   let projectId;
@@ -25,7 +25,7 @@ describe('Messages API', () => {
         first_name: 'Message',
         last_name: 'Lead'
       });
-    leadId = res.body.data.user.id;
+    _leadId = res.body.data.user.id;
     db.prepare("UPDATE users SET role = 'team_lead' WHERE email = ?")
       .run('msg-lead@test.com');
     res = await request(app)

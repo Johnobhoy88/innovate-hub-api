@@ -61,7 +61,7 @@ describe('Projects API', () => {
   });
 
   describe('GET /api/v1/projects', () => {
-    let projectIds = [];
+    const projectIds = [];
 
     beforeAll(async () => {
       // Create projects with different statuses

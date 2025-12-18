@@ -127,7 +127,7 @@ class DatabaseWrapper {
 
 // Initialize database synchronously (for compatibility)
 const initDatabase = async () => {
-  if (db) return db;
+  if (db) {return db;}
 
   SQL = await initSqlJs();
 

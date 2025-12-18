@@ -1,5 +1,5 @@
-const path = require('path');
-const fs = require('fs');
+const _path = require('path');
+const _fs = require('fs');
 
 // Mock fs
 jest.mock('fs', () => ({

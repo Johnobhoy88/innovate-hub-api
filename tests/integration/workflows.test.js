@@ -16,8 +16,8 @@ describe('User Workflow Tests', () => {
 
   describe('Complete User Flow: Signup → Login → Create → Update → Delete', () => {
     let userToken;
-    let userId;
-    let projectId;
+    let _userId;
+    let _projectId;
 
     it('1. User signs up', async () => {
       const res = await request(app)
@@ -31,7 +31,7 @@ describe('User Workflow Tests', () => {
 
       expect(res.status).toBe(201);
       userToken = res.body.data.token;
-      userId = res.body.data.user.id;
+      _userId = res.body.data.user.id;
     });
 
     it('2. User logs in', async () => {
