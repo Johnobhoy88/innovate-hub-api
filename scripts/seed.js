@@ -29,7 +29,7 @@ async function main() {
     console.log('Seeding demo data...');
     seedDemoData();
 
-    console.log('\n✅ Database seeded successfully!');
+    console.log('\nDatabase seeded successfully.');
     console.log('\nDemo credentials:');
     console.log('  Team Lead: lead@innovate.co / password123');
     console.log('  Member:    member@innovate.co / password123');
@@ -37,7 +37,7 @@ async function main() {
 
     process.exit(0);
   } catch (error) {
-    console.error('\n❌ Seed failed:', error.message);
+    console.error('\nSeed failed:', error.message);
     process.exit(1);
   }
 }
