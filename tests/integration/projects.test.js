@@ -21,7 +21,10 @@ describe('Projects API', () => {
       last_name: 'Lead',
     });
     leadId = res.body.data.user.id;
-    db.prepare("UPDATE users SET role = 'team_lead' WHERE email = ?").run('proj-lead@test.com');
+    await db
+      .from('users')
+      .update({ role: 'team_lead' })
+      .eq('email', 'proj-lead@test.com');
     res = await request(app)
       .post('/api/v1/auth/login')
       .send({ email: 'proj-lead@test.com', password: 'password123' });
@@ -47,9 +50,6 @@ describe('Projects API', () => {
   });
 
   afterAll(async () => {
-    if (db) {
-      db.close();
-    }
     await stopServer();
   });
 

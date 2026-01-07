@@ -1,267 +1,84 @@
-const initSqlJs = require('sql.js');
-const path = require('path');
-const fs = require('fs');
+const { createClient } = require('@supabase/supabase-js');
+const config = require('../config');
 
-// Ensure data directory exists
-const dataDir = path.join(__dirname, '../../data');
-if (!fs.existsSync(dataDir)) {
-  fs.mkdirSync(dataDir, { recursive: true });
-}
+let supabaseClient = null;
 
-const dbPath =
-  process.env.DATABASE_PATH === ':memory:'
-    ? null
-    : process.env.DATABASE_PATH || path.join(dataDir, 'innovate-hub.db');
-
-let db = null;
-let SQL = null;
-let saveInterval = null;
-
-// Wrapper to provide better-sqlite3 compatible API
-class DatabaseWrapper {
-  constructor(sqlDb) {
-    this.sqlDb = sqlDb;
-  }
-
-  prepare(sql) {
-    const self = this;
-    return {
-      run(...params) {
-        try {
-          self.sqlDb.run(sql, params);
-          return {
-            changes: self.sqlDb.getRowsModified(),
-            lastInsertRowid: self._getLastInsertRowId(),
-          };
-        } catch (e) {
-          e.code = self._mapErrorCode(e);
-          throw e;
-        }
-      },
-      get(...params) {
-        try {
-          const stmt = self.sqlDb.prepare(sql);
-          stmt.bind(params);
-          if (stmt.step()) {
-            const row = stmt.getAsObject();
-            stmt.free();
-            return row;
-          }
-          stmt.free();
-          return undefined;
-        } catch (e) {
-          e.code = self._mapErrorCode(e);
-          throw e;
-        }
-      },
-      all(...params) {
-        try {
-          const results = [];
-          const stmt = self.sqlDb.prepare(sql);
-          stmt.bind(params);
-          while (stmt.step()) {
-            results.push(stmt.getAsObject());
-          }
-          stmt.free();
-          return results;
-        } catch (e) {
-          e.code = self._mapErrorCode(e);
-          throw e;
-        }
-      },
-    };
-  }
-
-  exec(sql) {
-    try {
-      this.sqlDb.run(sql);
-    } catch (e) {
-      e.code = this._mapErrorCode(e);
-      throw e;
-    }
-  }
-
-  pragma(pragma) {
-    this.sqlDb.run(`PRAGMA ${pragma}`);
-  }
-
-  close() {
-    if (saveInterval) {
-      clearInterval(saveInterval);
-      saveInterval = null;
-    }
-    if (dbPath) {
-      // Save to file before closing
-      const data = this.sqlDb.export();
-      const buffer = Buffer.from(data);
-      fs.writeFileSync(dbPath, buffer);
-    }
-    this.sqlDb.close();
-  }
-
-  _getLastInsertRowId() {
-    const result = this.sqlDb.exec('SELECT last_insert_rowid() as id');
-    return result.length > 0 && result[0].values.length > 0 ? result[0].values[0][0] : 0;
-  }
-
-  _mapErrorCode(error) {
-    if (error.message.includes('UNIQUE constraint failed')) {
-      return 'SQLITE_CONSTRAINT_UNIQUE';
-    }
-    if (error.message.includes('FOREIGN KEY constraint failed')) {
-      return 'SQLITE_CONSTRAINT_FOREIGNKEY';
-    }
-    return 'SQLITE_ERROR';
-  }
-
-  // Auto-save periodically
-  _save() {
-    if (dbPath) {
-      const data = this.sqlDb.export();
-      const buffer = Buffer.from(data);
-      fs.writeFileSync(dbPath, buffer);
-    }
-  }
-}
-
-// Initialize database synchronously (for compatibility)
+/**
+ * Initialize Supabase client (PostgreSQL)
+ * Uses SUPABASE_URL and SUPABASE_SERVICE_KEY (or SUPABASE_SERVICE_ROLE_KEY) from env.
+ */
 const initDatabase = async () => {
-  if (db) {
-    return db;
+  if (supabaseClient) {
+    return supabaseClient;
   }
 
-  SQL = await initSqlJs();
+  const supabaseUrl = process.env.SUPABASE_URL || (config.supabase && config.supabase.url);
+  const serviceRoleKey =
+    process.env.SUPABASE_SERVICE_KEY ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    (config.supabase && config.supabase.serviceRoleKey);
 
-  let sqlDb;
-  if (dbPath && fs.existsSync(dbPath)) {
-    // Load existing database
-    const buffer = fs.readFileSync(dbPath);
-    sqlDb = new SQL.Database(buffer);
-    console.log('Loaded existing database from', dbPath);
-  } else {
-    // Create new database
-    sqlDb = new SQL.Database();
-    console.log('Created new database');
+  if (!supabaseUrl || !serviceRoleKey) {
+    throw new Error(
+      'Supabase configuration missing. Please set SUPABASE_URL and SUPABASE_SERVICE_KEY (or SUPABASE_SERVICE_ROLE_KEY).'
+    );
   }
 
-  db = new DatabaseWrapper(sqlDb);
+  supabaseClient = createClient(supabaseUrl, serviceRoleKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+    },
+    db: {
+      schema: 'public',
+    },
+  });
 
-  // Enable foreign keys
-  db.pragma('foreign_keys = ON');
-
-  // Auto-save every 30 seconds
-  if (dbPath && process.env.NODE_ENV !== 'test') {
-    saveInterval = setInterval(() => db._save(), 30000);
-    saveInterval.unref();
-  }
-
-  return db;
+  return supabaseClient;
 };
 
 // Synchronous getter (after initialization)
 const getDb = () => {
-  if (!db) {
+  if (!supabaseClient) {
     throw new Error('Database not initialized. Call initDatabase() first.');
   }
-  return db;
+  return supabaseClient;
 };
 
-// Initialize schema
-const initSchema = () => {
-  const database = getDb();
-  database.exec(`
-    -- Users table
-    -- Stores all user accounts with role-based access
-    CREATE TABLE IF NOT EXISTS users (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      email TEXT UNIQUE NOT NULL,
-      password_hash TEXT NOT NULL,
-      first_name TEXT NOT NULL,
-      last_name TEXT NOT NULL,
-      role TEXT NOT NULL DEFAULT 'member' CHECK (role IN ('team_lead', 'member')),
-      avatar TEXT,
-      active INTEGER DEFAULT 1,
-      created_at TEXT DEFAULT (datetime('now')),
-      updated_at TEXT DEFAULT (datetime('now'))
-    );
-
-    -- Projects table
-    -- Core project entity that groups all collaboration
-    CREATE TABLE IF NOT EXISTS projects (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      name TEXT NOT NULL,
-      description TEXT,
-      project_status TEXT DEFAULT 'active' CHECK (project_status IN ('active', 'archived', 'completed')),
-      created_by INTEGER NOT NULL,
-      created_at TEXT DEFAULT (datetime('now')),
-      updated_at TEXT DEFAULT (datetime('now')),
-      FOREIGN KEY (created_by) REFERENCES users(id)
-    );
-
-    -- Project Members junction table
-    -- Links users to projects with their project-specific role
-    CREATE TABLE IF NOT EXISTS project_members (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      project_id INTEGER NOT NULL,
-      user_id INTEGER NOT NULL,
-      project_role TEXT DEFAULT 'member' CHECK (project_role IN ('owner', 'member')),
-      joined_at TEXT DEFAULT (datetime('now')),
-      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
-      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-      UNIQUE(project_id, user_id)
-    );
-
-    -- Messages table
-    -- Real-time chat messages within projects
-    CREATE TABLE IF NOT EXISTS messages (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      project_id INTEGER NOT NULL,
-      user_id INTEGER NOT NULL,
-      content TEXT NOT NULL,
-      message_type TEXT DEFAULT 'text' CHECK (message_type IN ('text', 'system', 'file')),
-      created_at TEXT DEFAULT (datetime('now')),
-      updated_at TEXT DEFAULT (datetime('now')),
-      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
-      FOREIGN KEY (user_id) REFERENCES users(id)
-    );
-
-    -- Files table
-    -- Project files with full metadata tracking
-    CREATE TABLE IF NOT EXISTS files (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      project_id INTEGER NOT NULL,
-      uploaded_by INTEGER NOT NULL,
-      original_name TEXT NOT NULL,
-      stored_name TEXT NOT NULL,
-      mime_type TEXT NOT NULL,
-      file_size INTEGER NOT NULL,
-      file_path TEXT NOT NULL,
-      description TEXT,
-      created_at TEXT DEFAULT (datetime('now')),
-      FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
-      FOREIGN KEY (uploaded_by) REFERENCES users(id)
-    );
-
-    -- Indexes for performance
-    CREATE INDEX IF NOT EXISTS idx_project_members_project ON project_members(project_id);
-    CREATE INDEX IF NOT EXISTS idx_project_members_user ON project_members(user_id);
-    CREATE INDEX IF NOT EXISTS idx_messages_project ON messages(project_id);
-    CREATE INDEX IF NOT EXISTS idx_messages_created ON messages(created_at);
-    CREATE INDEX IF NOT EXISTS idx_files_project ON files(project_id);
-    CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
-  `);
-
-  console.log('Database schema initialized');
+/**
+ * Schema initialization
+ * For Supabase, tables and constraints are managed via the Supabase SQL editor
+ * or migrations, so this becomes a no-op with a helpful log.
+ */
+const initSchema = async () => {
+  // Intentionally no-op for Supabase
+  // Keep function for backward compatibility with scripts and server bootstrap.
+  // See README / migration notes for the required SQL to create tables.
+  // eslint-disable-next-line no-console
+  console.log(
+    'initSchema(): Supabase schema is managed externally (SQL editor / migrations). Skipping.'
+  );
 };
 
-// Seed demo data for testing
-const seedDemoData = () => {
+/**
+ * Seed demo data into Supabase.
+ * This mirrors the previous SQLite seed data but uses Supabase queries.
+ */
+const seedDemoData = async () => {
   const bcrypt = require('bcryptjs');
-  const database = getDb();
+  const db = getDb();
 
   // Check if users already exist
-  const existingUsers = database.prepare('SELECT COUNT(*) as count FROM users').get();
-  if (existingUsers.count > 0) {
+  const { count, error: countError } = await db
+    .from('users')
+    .select('id', { count: 'exact', head: true });
+
+  if (countError) {
+    throw countError;
+  }
+
+  if ((count || 0) > 0) {
+    // eslint-disable-next-line no-console
     console.log('Demo data already exists, skipping seed');
     return;
   }
@@ -269,86 +86,118 @@ const seedDemoData = () => {
   const passwordHash = bcrypt.hashSync('password123', 10);
 
   // Create demo users
-  const insertUser = database.prepare(`
-    INSERT INTO users (email, password_hash, first_name, last_name, role)
-    VALUES (?, ?, ?, ?, ?)
-  `);
+  const { data: insertedUsers, error: insertUsersError } = await db
+    .from('users')
+    .insert([
+      {
+        email: 'lead@innovate.co',
+        password_hash: passwordHash,
+        first_name: 'Sarah',
+        last_name: 'Johnson',
+        role: 'team_lead',
+        active: true,
+      },
+      {
+        email: 'member@innovate.co',
+        password_hash: passwordHash,
+        first_name: 'John',
+        last_name: 'Smith',
+        role: 'member',
+        active: true,
+      },
+      {
+        email: 'alex@innovate.co',
+        password_hash: passwordHash,
+        first_name: 'Alex',
+        last_name: 'Chen',
+        role: 'member',
+        active: true,
+      },
+    ])
+    .select('id');
 
-  const teamLead = insertUser.run(
-    'lead@innovate.co',
-    passwordHash,
-    'Sarah',
-    'Johnson',
-    'team_lead'
-  );
-  const member1 = insertUser.run('member@innovate.co', passwordHash, 'John', 'Smith', 'member');
-  const member2 = insertUser.run('alex@innovate.co', passwordHash, 'Alex', 'Chen', 'member');
+  if (insertUsersError) {
+    throw insertUsersError;
+  }
 
-  // Create demo project
-  const insertProject = database.prepare(`
-    INSERT INTO projects (name, description, created_by)
-    VALUES (?, ?, ?)
-  `);
+  const [teamLead, member1, member2] = insertedUsers;
 
-  const project1 = insertProject.run(
-    'Website Redesign',
-    'Complete overhaul of the company website with modern design and improved UX',
-    teamLead.lastInsertRowid
-  );
+  // Create demo projects
+  const { data: insertedProjects, error: insertProjectsError } = await db
+    .from('projects')
+    .insert([
+      {
+        name: 'Website Redesign',
+        description:
+          'Complete overhaul of the company website with modern design and improved UX',
+        project_status: 'active',
+        created_by: teamLead.id,
+      },
+      {
+        name: 'Mobile App Development',
+        description: 'Native mobile application for iOS and Android platforms',
+        project_status: 'active',
+        created_by: teamLead.id,
+      },
+    ])
+    .select('id');
 
-  const project2 = insertProject.run(
-    'Mobile App Development',
-    'Native mobile application for iOS and Android platforms',
-    teamLead.lastInsertRowid
-  );
+  if (insertProjectsError) {
+    throw insertProjectsError;
+  }
+
+  const [project1, project2] = insertedProjects;
 
   // Add members to projects
-  const insertMember = database.prepare(`
-    INSERT INTO project_members (project_id, user_id, project_role)
-    VALUES (?, ?, ?)
-  `);
+  const { error: insertMembersError } = await db.from('project_members').insert([
+    { project_id: project1.id, user_id: teamLead.id, project_role: 'owner' },
+    { project_id: project1.id, user_id: member1.id, project_role: 'member' },
+    { project_id: project1.id, user_id: member2.id, project_role: 'member' },
+    { project_id: project2.id, user_id: teamLead.id, project_role: 'owner' },
+    { project_id: project2.id, user_id: member1.id, project_role: 'member' },
+  ]);
 
-  insertMember.run(project1.lastInsertRowid, teamLead.lastInsertRowid, 'owner');
-  insertMember.run(project1.lastInsertRowid, member1.lastInsertRowid, 'member');
-  insertMember.run(project1.lastInsertRowid, member2.lastInsertRowid, 'member');
-  insertMember.run(project2.lastInsertRowid, teamLead.lastInsertRowid, 'owner');
-  insertMember.run(project2.lastInsertRowid, member1.lastInsertRowid, 'member');
+  if (insertMembersError) {
+    throw insertMembersError;
+  }
 
   // Add demo messages
-  const insertMessage = database.prepare(`
-    INSERT INTO messages (project_id, user_id, content, message_type)
-    VALUES (?, ?, ?, ?)
-  `);
+  const { error: insertMessagesError } = await db.from('messages').insert([
+    {
+      project_id: project1.id,
+      user_id: teamLead.id,
+      content: "Welcome to the Website Redesign project! Let's get started.",
+      message_type: 'text',
+    },
+    {
+      project_id: project1.id,
+      user_id: member1.id,
+      content: "Excited to be part of this! I'll start on the wireframes.",
+      message_type: 'text',
+    },
+    {
+      project_id: project1.id,
+      user_id: member2.id,
+      content: 'I can help with the frontend development once designs are ready.',
+      message_type: 'text',
+    },
+  ]);
 
-  insertMessage.run(
-    project1.lastInsertRowid,
-    teamLead.lastInsertRowid,
-    "Welcome to the Website Redesign project! Let's get started.",
-    'text'
-  );
-  insertMessage.run(
-    project1.lastInsertRowid,
-    member1.lastInsertRowid,
-    "Excited to be part of this! I'll start on the wireframes.",
-    'text'
-  );
-  insertMessage.run(
-    project1.lastInsertRowid,
-    member2.lastInsertRowid,
-    'I can help with the frontend development once designs are ready.',
-    'text'
-  );
+  if (insertMessagesError) {
+    throw insertMessagesError;
+  }
 
-  // Save to disk
-  database._save();
-
+  // eslint-disable-next-line no-console
   console.log('Demo data seeded successfully');
+  // eslint-disable-next-line no-console
   console.log('Test credentials:');
+  // eslint-disable-next-line no-console
   console.log('  Team Lead: lead@innovate.co / password123');
+  // eslint-disable-next-line no-console
   console.log('  Member: member@innovate.co / password123');
 };
 
-// Export a proxy that lazily gets db
+// Export a proxy that lazily gets the Supabase client
 module.exports = {
   get db() {
     return getDb();

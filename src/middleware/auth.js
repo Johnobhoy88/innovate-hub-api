@@ -7,7 +7,7 @@ const logger = require('../utils/logger');
  * Authenticate JWT token from Authorization header
  * Sets req.user with decoded token data
  */
-const authenticate = (req, res, next) => {
+const authenticate = async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
 
@@ -22,14 +22,19 @@ const authenticate = (req, res, next) => {
     const decoded = jwt.verify(token, config.jwt.secret);
 
     // Verify user still exists and is active
-    const user = db
-      .prepare(
-        `
-      SELECT id, email, first_name, last_name, role, active
-      FROM users WHERE id = ?
-    `
-      )
-      .get(decoded.userId);
+    const { data: user, error } = await db
+      .from('users')
+      .select('id, email, first_name, last_name, role, active')
+      .eq('id', decoded.userId)
+      .maybeSingle();
+
+    if (error) {
+      logger.warn('Authentication query failed', { error: error.message });
+      return res.status(401).json({
+        success: false,
+        error: 'Invalid token.',
+      });
+    }
 
     if (!user || !user.active) {
       return res.status(401).json({
@@ -98,7 +103,7 @@ const requireRole = (...allowedRoles) => {
  * Check if user is a member of the specified project
  * Expects projectId in req.params.projectId or req.body.project_id
  */
-const requireProjectAccess = (req, res, next) => {
+const requireProjectAccess = async (req, res, next) => {
   const projectId = req.params.projectId || req.body.project_id;
 
   if (!projectId) {
@@ -108,21 +113,25 @@ const requireProjectAccess = (req, res, next) => {
     });
   }
 
-  const membership = db
-    .prepare(
-      `
-    SELECT pm.project_role, p.id as project_id
-    FROM project_members pm
-    JOIN projects p ON p.id = pm.project_id
-    WHERE pm.project_id = ? AND pm.user_id = ?
-  `
-    )
-    .get(projectId, req.user.id);
+  const { data: membership, error } = await db
+    .from('project_members')
+    .select('project_role, project_id')
+    .eq('project_id', projectId)
+    .eq('user_id', req.user.id)
+    .maybeSingle();
+
+  if (error) {
+    logger.error('Error checking project access', { error: error.message, projectId });
+    return res.status(500).json({
+      success: false,
+      error: 'Failed to verify project access.',
+    });
+  }
 
   if (!membership) {
     logger.warn('Project access denied', {
       userId: req.user.id,
-      projectId: projectId,
+      projectId,
     });
 
     return res.status(403).json({
@@ -138,17 +147,23 @@ const requireProjectAccess = (req, res, next) => {
 /**
  * Require project owner role for actions like delete, settings
  */
-const requireProjectOwner = (req, res, next) => {
+const requireProjectOwner = async (req, res, next) => {
   const projectId = req.params.projectId || req.body.project_id;
 
-  const membership = db
-    .prepare(
-      `
-    SELECT project_role FROM project_members
-    WHERE project_id = ? AND user_id = ?
-  `
-    )
-    .get(projectId, req.user.id);
+  const { data: membership, error } = await db
+    .from('project_members')
+    .select('project_role')
+    .eq('project_id', projectId)
+    .eq('user_id', req.user.id)
+    .maybeSingle();
+
+  if (error) {
+    logger.error('Error checking project owner access', { error: error.message, projectId });
+    return res.status(500).json({
+      success: false,
+      error: 'Failed to verify project permissions.',
+    });
+  }
 
   if (!membership || membership.project_role !== 'owner') {
     return res.status(403).json({

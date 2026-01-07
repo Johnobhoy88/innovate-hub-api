@@ -10,7 +10,6 @@ describe('User Workflow Tests', () => {
   });
 
   afterAll(async () => {
-    db.close();
     await stopServer();
   });
 
@@ -97,7 +96,10 @@ describe('User Workflow Tests', () => {
       leadToken = leadRes.body.data.token;
 
       // Upgrade to team_lead role
-      db.prepare("UPDATE users SET role = 'team_lead' WHERE email = ?").run('collablead@test.com');
+      await db
+        .from('users')
+        .update({ role: 'team_lead' })
+        .eq('email', 'collablead@test.com');
 
       // Re-login to get updated token
       const reLogin = await request(app)

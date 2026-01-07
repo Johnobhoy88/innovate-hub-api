@@ -21,13 +21,13 @@ async function main() {
     console.log('Initializing database...');
     await initDatabase();
 
-    // Create schema
-    console.log('Creating schema...');
-    initSchema();
+    // Create schema (no-op for Supabase, kept for backward compatibility)
+    console.log('Creating schema (Supabase-managed)...');
+    await initSchema();
 
     // Seed demo data
     console.log('Seeding demo data...');
-    seedDemoData();
+    await seedDemoData();
 
     console.log('\n✅ Database seeded successfully!');
     console.log('\nDemo credentials:');

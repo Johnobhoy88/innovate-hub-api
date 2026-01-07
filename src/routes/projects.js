@@ -25,53 +25,151 @@ router.get(
     query('page').optional().isInt({ min: 1 }).toInt(),
     query('limit').optional().isInt({ min: 1, max: 100 }).toInt(),
   ],
-  (req, res, next) => {
+  async (req, res, next) => {
     try {
       const { status, page = 1, limit = 20 } = req.query;
       const offset = (page - 1) * limit;
+      const from = offset;
+      const to = offset + limit - 1;
 
-      let whereClause = 'WHERE pm.user_id = ?';
-      const params = [req.user.id];
+      // First get all project memberships for the current user
+      const {
+        data: memberships,
+        error: membershipError,
+      } = await db
+        .from('project_members')
+        .select('project_id, project_role')
+        .eq('user_id', req.user.id);
 
-      if (status) {
-        whereClause += ' AND p.project_status = ?';
-        params.push(status);
+      if (membershipError) {
+        return next(membershipError);
       }
 
-      // Get total count
-      const countQuery = db.prepare(`
-        SELECT COUNT(*) as total
-        FROM projects p
-        JOIN project_members pm ON pm.project_id = p.id
-        ${whereClause}
-      `);
-      const { total } = countQuery.get(...params);
+      if (!memberships || memberships.length === 0) {
+        return res.json({
+          success: true,
+          data: {
+            projects: [],
+            pagination: {
+              page,
+              limit,
+              total: 0,
+              total_pages: 0,
+            },
+          },
+        });
+      }
 
-      // Get projects with member count and creator info
-      const projects = db
-        .prepare(
-          `
-        SELECT
-          p.id,
-          p.name,
-          p.description,
-          p.project_status,
-          p.created_at,
-          p.updated_at,
-          pm.project_role as user_project_role,
-          u.first_name || ' ' || u.last_name as created_by_name,
-          (SELECT COUNT(*) FROM project_members WHERE project_id = p.id) as member_count,
-          (SELECT COUNT(*) FROM messages WHERE project_id = p.id) as message_count,
-          (SELECT COUNT(*) FROM files WHERE project_id = p.id) as file_count
-        FROM projects p
-        JOIN project_members pm ON pm.project_id = p.id
-        JOIN users u ON u.id = p.created_by
-        ${whereClause}
-        ORDER BY p.updated_at DESC
-        LIMIT ? OFFSET ?
-      `
-        )
-        .all(...params, limit, offset);
+      const projectRoleById = {};
+      memberships.forEach(m => {
+        projectRoleById[m.project_id] = m.project_role;
+      });
+
+      const allProjectIds = memberships.map(m => m.project_id);
+
+      // Fetch projects the user is a member of, with optional status filter and pagination
+      let projectsQuery = db
+        .from('projects')
+        .select('id, name, description, project_status, created_at, updated_at, created_by', {
+          count: 'exact',
+        })
+        .in('id', allProjectIds)
+        .order('updated_at', { ascending: false });
+
+      if (status) {
+        projectsQuery = projectsQuery.eq('project_status', status);
+      }
+
+      const {
+        data: projectsPage,
+        error: projectsError,
+        count,
+      } = await projectsQuery.range(from, to);
+
+      if (projectsError) {
+        return next(projectsError);
+      }
+
+      const total = count || 0;
+      const pageProjectIds = (projectsPage || []).map(p => p.id);
+
+      if (pageProjectIds.length === 0) {
+        return res.json({
+          success: true,
+          data: {
+            projects: [],
+            pagination: {
+              page,
+              limit,
+              total,
+              total_pages: Math.ceil(total / limit),
+            },
+          },
+        });
+      }
+
+      // Fetch counts and creator names for the current page of projects
+      const [memberRowsResult, messageRowsResult, fileRowsResult, creatorsResult] =
+        await Promise.all([
+          db.from('project_members').select('project_id').in('project_id', pageProjectIds),
+          db.from('messages').select('project_id').in('project_id', pageProjectIds),
+          db.from('files').select('project_id').in('project_id', pageProjectIds),
+          db
+            .from('users')
+            .select('id, first_name, last_name')
+            .in(
+              'id',
+              Array.from(
+                new Set(projectsPage.map(p => p.created_by).filter(id => typeof id === 'number'))
+              )
+            ),
+        ]);
+
+      const { data: memberRows, error: memberError } = memberRowsResult;
+      const { data: messageRows, error: messageError } = messageRowsResult;
+      const { data: fileRows, error: fileError } = fileRowsResult;
+      const { data: creators, error: creatorError } = creatorsResult;
+
+      if (memberError || messageError || fileError || creatorError) {
+        return next(memberError || messageError || fileError || creatorError);
+      }
+
+      const memberCountMap = {};
+      (memberRows || []).forEach(row => {
+        memberCountMap[row.project_id] = (memberCountMap[row.project_id] || 0) + 1;
+      });
+
+      const messageCountMap = {};
+      (messageRows || []).forEach(row => {
+        messageCountMap[row.project_id] = (messageCountMap[row.project_id] || 0) + 1;
+      });
+
+      const fileCountMap = {};
+      (fileRows || []).forEach(row => {
+        fileCountMap[row.project_id] = (fileCountMap[row.project_id] || 0) + 1;
+      });
+
+      const creatorMap = {};
+      (creators || []).forEach(u => {
+        creatorMap[u.id] = u;
+      });
+
+      const projects = (projectsPage || []).map(p => {
+        const creator = creatorMap[p.created_by];
+        return {
+          id: p.id,
+          name: p.name,
+          description: p.description,
+          project_status: p.project_status,
+          created_at: p.created_at,
+          updated_at: p.updated_at,
+          user_project_role: projectRoleById[p.id],
+          created_by_name: creator ? `${creator.first_name} ${creator.last_name}` : null,
+          member_count: memberCountMap[p.id] || 0,
+          message_count: messageCountMap[p.id] || 0,
+          file_count: fileCountMap[p.id] || 0,
+        };
+      });
 
       res.json({
         success: true,
@@ -102,7 +200,7 @@ router.post(
     body('name').trim().notEmpty().withMessage('Project name required'),
     body('description').optional().trim(),
   ],
-  (req, res, next) => {
+  async (req, res, next) => {
     try {
       const errors = validationResult(req);
       if (!errors.isEmpty()) {
@@ -116,41 +214,52 @@ router.post(
       const { name, description } = req.body;
 
       // Create project
-      const result = db
-        .prepare(
-          `
-        INSERT INTO projects (name, description, created_by)
-        VALUES (?, ?, ?)
-      `
-        )
-        .run(name, description || null, req.user.id);
+      const { data: project, error: insertError } = await db
+        .from('projects')
+        .insert({
+          name,
+          description: description || null,
+          created_by: req.user.id,
+        })
+        .select('id, name, description, project_status, created_at, updated_at, created_by')
+        .single();
+
+      if (insertError) {
+        return next(insertError);
+      }
 
       // Add creator as project owner
-      db.prepare(
-        `
-        INSERT INTO project_members (project_id, user_id, project_role)
-        VALUES (?, ?, 'owner')
-      `
-      ).run(result.lastInsertRowid, req.user.id);
+      const { error: memberInsertError } = await db.from('project_members').insert({
+        project_id: project.id,
+        user_id: req.user.id,
+        project_role: 'owner',
+      });
 
-      const project = db
-        .prepare(
-          `
-        SELECT
-          p.*,
-          u.first_name || ' ' || u.last_name as created_by_name
-        FROM projects p
-        JOIN users u ON u.id = p.created_by
-        WHERE p.id = ?
-      `
-        )
-        .get(result.lastInsertRowid);
+      if (memberInsertError) {
+        return next(memberInsertError);
+      }
+
+      // Get creator name
+      const { data: creator, error: creatorError } = await db
+        .from('users')
+        .select('first_name, last_name')
+        .eq('id', project.created_by)
+        .single();
+
+      if (creatorError) {
+        return next(creatorError);
+      }
+
+      const enrichedProject = {
+        ...project,
+        created_by_name: `${creator.first_name} ${creator.last_name}`,
+      };
 
       logger.info('Project created', { projectId: project.id, userId: req.user.id });
 
       res.status(201).json({
         success: true,
-        data: { project },
+        data: { project: enrichedProject },
       });
     } catch (error) {
       next(error);
@@ -166,48 +275,73 @@ router.get(
   '/:projectId',
   param('projectId').isInt().toInt(),
   requireProjectAccess,
-  (req, res, next) => {
+  async (req, res, next) => {
     try {
       const { projectId } = req.params;
 
-      const project = db
-        .prepare(
-          `
-        SELECT
-          p.*,
-          u.first_name || ' ' || u.last_name as created_by_name
-        FROM projects p
-        JOIN users u ON u.id = p.created_by
-        WHERE p.id = ?
-      `
-        )
-        .get(projectId);
+      const { data: project, error: projectError } = await db
+        .from('projects')
+        .select('id, name, description, project_status, created_at, updated_at, created_by')
+        .eq('id', projectId)
+        .single();
 
-      // Get project members
-      const members = db
-        .prepare(
+      if (projectError) {
+        return next(projectError);
+      }
+
+      const { data: creator, error: creatorError } = await db
+        .from('users')
+        .select('first_name, last_name')
+        .eq('id', project.created_by)
+        .single();
+
+      if (creatorError) {
+        return next(creatorError);
+      }
+
+      const { data: memberRows, error: membersError } = await db
+        .from('project_members')
+        .select(
           `
-        SELECT
-          u.id,
-          u.email,
-          u.first_name,
-          u.last_name,
-          u.avatar,
-          u.role as global_role,
-          pm.project_role,
-          pm.joined_at
-        FROM project_members pm
-        JOIN users u ON u.id = pm.user_id
-        WHERE pm.project_id = ?
-        ORDER BY pm.project_role DESC, pm.joined_at ASC
-      `
+          project_role,
+          joined_at,
+          users:users (
+            id,
+            email,
+            first_name,
+            last_name,
+            avatar,
+            role
+          )
+        `
         )
-        .all(projectId);
+        .eq('project_id', projectId)
+        .order('project_role', { ascending: false })
+        .order('joined_at', { ascending: true });
+
+      if (membersError) {
+        return next(membersError);
+      }
+
+      const members =
+        memberRows?.map(row => ({
+          id: row.users.id,
+          email: row.users.email,
+          first_name: row.users.first_name,
+          last_name: row.users.last_name,
+          avatar: row.users.avatar,
+          global_role: row.users.role,
+          project_role: row.project_role,
+          joined_at: row.joined_at,
+        })) || [];
 
       res.json({
         success: true,
         data: {
-          project,
+          project: {
+            ...project,
+            created_by_name: `${creator.first_name} ${creator.last_name}`,
+          },
           members,
           user_project_role: req.projectRole,
         },
@@ -232,7 +366,7 @@ router.put(
     body('description').optional().trim(),
     body('project_status').optional().isIn(['active', 'archived', 'completed']),
   ],
-  (req, res, next) => {
+  async (req, res, next) => {
     try {
       const errors = validationResult(req);
       if (!errors.isEmpty()) {
@@ -246,39 +380,37 @@ router.put(
       const { projectId } = req.params;
       const { name, description, project_status } = req.body;
 
-      const updates = [];
-      const values = [];
+      const updates = {};
 
       if (name) {
-        updates.push('name = ?');
-        values.push(name);
+        updates.name = name;
       }
       if (description !== undefined) {
-        updates.push('description = ?');
-        values.push(description);
+        updates.description = description;
       }
       if (project_status) {
-        updates.push('project_status = ?');
-        values.push(project_status);
+        updates.project_status = project_status;
       }
 
-      if (updates.length === 0) {
+      if (Object.keys(updates).length === 0) {
         return res.status(400).json({
           success: false,
           error: 'No fields to update',
         });
       }
 
-      updates.push("updated_at = datetime('now')");
-      values.push(projectId);
+      updates.updated_at = new Date().toISOString();
 
-      db.prepare(
-        `
-        UPDATE projects SET ${updates.join(', ')} WHERE id = ?
-      `
-      ).run(...values);
+      const { data: project, error } = await db
+        .from('projects')
+        .update(updates)
+        .eq('id', projectId)
+        .select('id, name, description, project_status, created_at, updated_at, created_by')
+        .single();
 
-      const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(projectId);
+      if (error) {
+        return next(error);
+      }
 
       logger.info('Project updated', { projectId, userId: req.user.id });
 
@@ -301,11 +433,15 @@ router.delete(
   param('projectId').isInt().toInt(),
   requireProjectAccess,
   requireProjectOwner,
-  (req, res, next) => {
+  async (req, res, next) => {
     try {
       const { projectId } = req.params;
 
-      db.prepare('DELETE FROM projects WHERE id = ?').run(projectId);
+      const { error } = await db.from('projects').delete().eq('id', projectId);
+
+      if (error) {
+        return next(error);
+      }
 
       logger.info('Project deleted', { projectId, userId: req.user.id });
 
@@ -332,7 +468,7 @@ router.post(
     body('user_id').isInt().withMessage('User ID required'),
     body('project_role').optional().isIn(['owner', 'member']).default('member'),
   ],
-  (req, res, next) => {
+  async (req, res, next) => {
     try {
       const errors = validationResult(req);
       if (!errors.isEmpty()) {
@@ -347,9 +483,16 @@ router.post(
       const { user_id, project_role = 'member' } = req.body;
 
       // Check if user exists
-      const user = db
-        .prepare('SELECT id, email, first_name, last_name FROM users WHERE id = ?')
-        .get(user_id);
+      const { data: user, error: userError } = await db
+        .from('users')
+        .select('id, email, first_name, last_name')
+        .eq('id', user_id)
+        .maybeSingle();
+
+      if (userError) {
+        return next(userError);
+      }
+
       if (!user) {
         return res.status(404).json({
           success: false,
@@ -358,9 +501,16 @@ router.post(
       }
 
       // Check if already a member
-      const existingMember = db
-        .prepare('SELECT id FROM project_members WHERE project_id = ? AND user_id = ?')
-        .get(projectId, user_id);
+      const { data: existingMember, error: existingMemberError } = await db
+        .from('project_members')
+        .select('id')
+        .eq('project_id', projectId)
+        .eq('user_id', user_id)
+        .maybeSingle();
+
+      if (existingMemberError) {
+        return next(existingMemberError);
+      }
 
       if (existingMember) {
         return res.status(409).json({
@@ -370,12 +520,15 @@ router.post(
       }
 
       // Add member
-      db.prepare(
-        `
-        INSERT INTO project_members (project_id, user_id, project_role)
-        VALUES (?, ?, ?)
-      `
-      ).run(projectId, user_id, project_role);
+      const { error: insertError } = await db.from('project_members').insert({
+        project_id: projectId,
+        user_id,
+        project_role,
+      });
+
+      if (insertError) {
+        return next(insertError);
+      }
 
       logger.info('Member added to project', { projectId, userId: user_id, addedBy: req.user.id });
 
@@ -404,7 +557,7 @@ router.delete(
   param('userId').isInt().toInt(),
   requireProjectAccess,
   requireProjectOwner,
-  (req, res, next) => {
+  async (req, res, next) => {
     try {
       const { projectId, userId } = req.params;
 
@@ -416,11 +569,17 @@ router.delete(
         });
       }
 
-      const result = db
-        .prepare('DELETE FROM project_members WHERE project_id = ? AND user_id = ?')
-        .run(projectId, userId);
+      const { data: deletedRows, error } = await db
+        .from('project_members')
+        .delete()
+        .match({ project_id: projectId, user_id: userId })
+        .select('id');
 
-      if (result.changes === 0) {
+      if (error) {
+        return next(error);
+      }
+
+      if (!deletedRows || deletedRows.length === 0) {
         return res.status(404).json({
           success: false,
           error: 'Member not found in project',
@@ -448,27 +607,43 @@ router.get(
   param('projectId').isInt().toInt(),
   requireProjectAccess,
   requireProjectOwner,
-  (req, res, next) => {
+  async (req, res, next) => {
     try {
       const { projectId } = req.params;
 
-      const users = db
-        .prepare(
-          `
-        SELECT id, email, first_name, last_name, role, avatar
-        FROM users
-        WHERE id NOT IN (
-          SELECT user_id FROM project_members WHERE project_id = ?
-        )
-        AND active = 1
-        ORDER BY first_name, last_name
-      `
-        )
-        .all(projectId);
+      const { data: members, error: membersError } = await db
+        .from('project_members')
+        .select('user_id')
+        .eq('project_id', projectId);
+
+      if (membersError) {
+        return next(membersError);
+      }
+
+      const memberIds = (members || []).map(m => m.user_id);
+
+      let usersQuery = db
+        .from('users')
+        .select('id, email, first_name, last_name, role, avatar')
+        .eq('active', true)
+        .order('first_name', { ascending: true })
+        .order('last_name', { ascending: true });
+
+      if (memberIds.length > 0) {
+        // Supabase uses a CSV string for the IN filter when using `.not(..., 'in', ...)`
+        const notInList = `(${memberIds.join(',')})`;
+        usersQuery = usersQuery.not('id', 'in', notInList);
+      }
+
+      const { data: users, error: usersError } = await usersQuery;
+
+      if (usersError) {
+        return next(usersError);
+      }
 
       res.json({
         success: true,
-        data: { users },
+        data: { users: users || [] },
       });
     } catch (error) {
       next(error);

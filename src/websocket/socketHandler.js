@@ -11,7 +11,7 @@ const getDb = () => database.db;
  */
 const initializeWebSocket = io => {
   // Authentication middleware for socket connections
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     try {
       const token = socket.handshake.auth.token || socket.handshake.query.token;
 
@@ -22,14 +22,17 @@ const initializeWebSocket = io => {
       const decoded = jwt.verify(token, config.jwt.secret);
 
       // Verify user exists and is active
-      const user = getDb()
-        .prepare(
-          `
-        SELECT id, email, first_name, last_name, role, active
-        FROM users WHERE id = ?
-      `
-        )
-        .get(decoded.userId);
+      const db = getDb();
+      const { data: user, error } = await db
+        .from('users')
+        .select('id, email, first_name, last_name, role, active')
+        .eq('id', decoded.userId)
+        .maybeSingle();
+
+      if (error) {
+        logger.warn('Socket authentication query failed', { error: error.message });
+        return next(new Error('Invalid token'));
+      }
 
       if (!user || !user.active) {
         return next(new Error('User not found or inactive'));
@@ -66,15 +69,21 @@ const initializeWebSocket = io => {
      */
     socket.on('project:join', async ({ projectId }) => {
       try {
+        const db = getDb();
+
         // Verify user has access to project
-        const membership = getDb()
-          .prepare(
-            `
-          SELECT project_role FROM project_members
-          WHERE project_id = ? AND user_id = ?
-        `
-          )
-          .get(projectId, socket.user.id);
+        const { data: membership, error } = await db
+          .from('project_members')
+          .select('project_role')
+          .eq('project_id', projectId)
+          .eq('user_id', socket.user.id)
+          .maybeSingle();
+
+        if (error) {
+          logger.error('Error checking project membership', { error: error.message, projectId });
+          socket.emit('error', { message: 'Failed to join project' });
+          return;
+        }
 
         if (!membership) {
           socket.emit('error', { message: 'Access denied to this project' });
@@ -136,7 +145,7 @@ const initializeWebSocket = io => {
      * Client sends: socket.emit('message:send', { projectId: 123, content: 'Hello!' })
      * Note: Messages are also saved via REST API, this is for real-time broadcast
      */
-    socket.on('message:send', ({ projectId, content }) => {
+    socket.on('message:send', async ({ projectId, content }) => {
       try {
         const roomName = `project:${projectId}`;
 
@@ -146,64 +155,99 @@ const initializeWebSocket = io => {
           return;
         }
 
+        const db = getDb();
+
         // Verify access again (in case of stale connection)
-        const membership = getDb()
-          .prepare(
-            `
-          SELECT project_role FROM project_members
-          WHERE project_id = ? AND user_id = ?
-        `
-          )
-          .get(projectId, socket.user.id);
+        const { data: membership, error: membershipError } = await db
+          .from('project_members')
+          .select('project_role')
+          .eq('project_id', projectId)
+          .eq('user_id', socket.user.id)
+          .maybeSingle();
+
+        if (membershipError) {
+          logger.error('Error checking project membership', {
+            error: membershipError.message,
+            projectId,
+          });
+          socket.emit('error', { message: 'Access denied' });
+          return;
+        }
 
         if (!membership) {
           socket.emit('error', { message: 'Access denied' });
           return;
         }
 
-        // Save message to database
-        const result = getDb()
-          .prepare(
+        // Save message to database and fetch with user info
+        const {
+          data: message,
+          error: insertError,
+        } = await db
+          .from('messages')
+          .insert({
+            project_id: projectId,
+            user_id: socket.user.id,
+            content,
+            message_type: 'text',
+          })
+          .select(
             `
-          INSERT INTO messages (project_id, user_id, content, message_type)
-          VALUES (?, ?, ?, 'text')
-        `
+            id,
+            project_id,
+            user_id,
+            content,
+            message_type,
+            created_at,
+            updated_at,
+            users:users (
+              first_name,
+              last_name,
+              avatar,
+              email
+            )
+          `
           )
-          .run(projectId, socket.user.id, content);
+          .single();
 
-        // Get full message with user info
-        const message = getDb()
-          .prepare(
-            `
-          SELECT
-            m.id,
-            m.project_id,
-            m.user_id,
-            m.content,
-            m.message_type,
-            m.created_at,
-            m.updated_at,
-            u.first_name,
-            u.last_name,
-            u.avatar,
-            u.email
-          FROM messages m
-          JOIN users u ON u.id = m.user_id
-          WHERE m.id = ?
-        `
-          )
-          .get(result.lastInsertRowid);
+        if (insertError) {
+          logger.error('Error saving message via WebSocket', { error: insertError.message });
+          socket.emit('error', { message: 'Failed to send message' });
+          return;
+        }
+
+        const shapedMessage = {
+          id: message.id,
+          project_id: message.project_id,
+          user_id: message.user_id,
+          content: message.content,
+          message_type: message.message_type,
+          created_at: message.created_at,
+          updated_at: message.updated_at,
+          first_name: message.users.first_name,
+          last_name: message.users.last_name,
+          avatar: message.users.avatar,
+          email: message.users.email,
+        };
 
         // Update project's updated_at
-        getDb()
-          .prepare("UPDATE projects SET updated_at = datetime('now') WHERE id = ?")
-          .run(projectId);
+        const { error: updateProjectError } = await db
+          .from('projects')
+          .update({ updated_at: new Date().toISOString() })
+          .eq('id', projectId);
+
+        if (updateProjectError) {
+          logger.error('Error updating project timestamp', {
+            error: updateProjectError.message,
+            projectId,
+          });
+        }
 
         // Broadcast to all in room (including sender)
-        io.to(roomName).emit('message:new', message);
+        io.to(roomName).emit('message:new', shapedMessage);
 
         logger.debug('Message sent via WebSocket', {
-          messageId: message.id,
+          messageId: shapedMessage.id,
           projectId,
           userId: socket.user.id,
         });

@@ -65,47 +65,66 @@ router.get(
     query('limit').optional().isInt({ min: 1, max: 100 }).toInt(),
   ],
   requireProjectAccess,
-  (req, res, next) => {
+  async (req, res, next) => {
     try {
       const { projectId } = req.params;
       const { page = 1, limit = 20 } = req.query;
       const offset = (page - 1) * limit;
+      const from = offset;
+      const to = offset + limit - 1;
 
-      // Get total count
-      const { total } = db
-        .prepare(
+      const {
+        data: rows,
+        error,
+        count,
+      } = await db
+        .from('files')
+        .select(
           `
-        SELECT COUNT(*) as total FROM files WHERE project_id = ?
-      `
+          id,
+          project_id,
+          original_name,
+          stored_name,
+          mime_type,
+          file_size,
+          description,
+          created_at,
+          uploaded_by,
+          users:users (
+            first_name,
+            last_name,
+            email,
+            avatar
+          )
+        `,
+          { count: 'exact' }
         )
-        .get(projectId);
+        .eq('project_id', projectId)
+        .order('created_at', { ascending: false })
+        .range(from, to);
 
-      // Get files with uploader info
-      const files = db
-        .prepare(
-          `
-        SELECT
-          f.id,
-          f.project_id,
-          f.original_name,
-          f.stored_name,
-          f.mime_type,
-          f.file_size,
-          f.description,
-          f.created_at,
-          f.uploaded_by,
-          u.first_name,
-          u.last_name,
-          u.email,
-          u.avatar
-        FROM files f
-        JOIN users u ON u.id = f.uploaded_by
-        WHERE f.project_id = ?
-        ORDER BY f.created_at DESC
-        LIMIT ? OFFSET ?
-      `
-        )
-        .all(projectId, limit, offset);
+      if (error) {
+        return next(error);
+      }
+
+      const total = count || 0;
+
+      const files =
+        rows?.map(row => ({
+          id: row.id,
+          project_id: row.project_id,
+          original_name: row.original_name,
+          stored_name: row.stored_name,
+          mime_type: row.mime_type,
+          file_size: row.file_size,
+          description: row.description,
+          created_at: row.created_at,
+          uploaded_by: row.uploaded_by,
+          first_name: row.users.first_name,
+          last_name: row.users.last_name,
+          email: row.users.email,
+          avatar: row.users.avatar,
+        })) || [];
 
       res.json({
         success: true,
@@ -134,7 +153,7 @@ router.post(
   param('projectId').isInt().toInt(),
   requireProjectAccess,
   upload.single('file'),
-  (req, res, next) => {
+  async (req, res, next) => {
     try {
       if (!req.file) {
         return res.status(400).json({
@@ -147,67 +166,80 @@ router.post(
       const { description } = req.body;
       const file = req.file;
 
-      // Save file metadata to database
-      const result = db
-        .prepare(
+      // Save file metadata to database and return full record with uploader info
+      const {
+        data: fileRecord,
+        error,
+      } = await db
+        .from('files')
+        .insert({
+          project_id: projectId,
+          uploaded_by: req.user.id,
+          original_name: file.originalname,
+          stored_name: file.filename,
+          mime_type: file.mimetype,
+          file_size: file.size,
+          file_path: file.path,
+          description: description || null,
+        })
+        .select(
           `
-        INSERT INTO files (
+          id,
           project_id,
-          uploaded_by,
           original_name,
           stored_name,
           mime_type,
           file_size,
-          file_path,
-          description
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-      `
+          description,
+          created_at,
+          uploaded_by,
+          users:users (
+            first_name,
+            last_name,
+            email,
+            avatar
+          )
+        `
         )
-        .run(
-          projectId,
-          req.user.id,
-          file.originalname,
-          file.filename,
-          file.mimetype,
-          file.size,
-          file.path,
-          description || null
-        );
+        .single();
 
-      // Get full file record
-      const fileRecord = db
-        .prepare(
-          `
-        SELECT
-          f.id,
-          f.project_id,
-          f.original_name,
-          f.stored_name,
-          f.mime_type,
-          f.file_size,
-          f.description,
-          f.created_at,
-          f.uploaded_by,
-          u.first_name,
-          u.last_name,
-          u.email
-        FROM files f
-        JOIN users u ON u.id = f.uploaded_by
-        WHERE f.id = ?
-      `
-        )
-        .get(result.lastInsertRowid);
+      if (error) {
+        return next(error);
+      }
+
+      const shapedFile = {
+        id: fileRecord.id,
+        project_id: fileRecord.project_id,
+        original_name: fileRecord.original_name,
+        stored_name: fileRecord.stored_name,
+        mime_type: fileRecord.mime_type,
+        file_size: fileRecord.file_size,
+        description: fileRecord.description,
+        created_at: fileRecord.created_at,
+        uploaded_by: fileRecord.uploaded_by,
+        first_name: fileRecord.users.first_name,
+        last_name: fileRecord.users.last_name,
+        email: fileRecord.users.email,
+        avatar: fileRecord.users.avatar,
+      };
 
       // Update project's updated_at
-      db.prepare("UPDATE projects SET updated_at = datetime('now') WHERE id = ?").run(projectId);
+      const { error: updateProjectError } = await db
+        .from('projects')
+        .update({ updated_at: new Date().toISOString() })
+        .eq('id', projectId);
+
+      if (updateProjectError) {
+        return next(updateProjectError);
+      }
 
       // Broadcast file upload via WebSocket
       if (req.app.get('io')) {
-        req.app.get('io').to(`project:${projectId}`).emit('file:uploaded', fileRecord);
+        req.app.get('io').to(`project:${projectId}`).emit('file:uploaded', shapedFile);
       }
 
       logger.info('File uploaded', {
-        fileId: fileRecord.id,
+        fileId: shapedFile.id,
         projectId,
         userId: req.user.id,
         fileName: file.originalname,
@@ -215,7 +247,7 @@ router.post(
 
       res.status(201).json({
         success: true,
-        data: { file: fileRecord },
+        data: { file: shapedFile },
       });
     } catch (error) {
       next(error);
@@ -232,33 +264,38 @@ router.get(
   param('projectId').isInt().toInt(),
   param('fileId').isInt().toInt(),
   requireProjectAccess,
-  (req, res, next) => {
+  async (req, res, next) => {
     try {
       const { projectId, fileId } = req.params;
 
-      const file = db
-        .prepare(
+      const { data: file, error } = await db
+        .from('files')
+        .select(
           `
-        SELECT
-          f.id,
-          f.project_id,
-          f.original_name,
-          f.stored_name,
-          f.mime_type,
-          f.file_size,
-          f.description,
-          f.created_at,
-          f.uploaded_by,
-          u.first_name,
-          u.last_name,
-          u.email,
-          u.avatar
-        FROM files f
-        JOIN users u ON u.id = f.uploaded_by
-        WHERE f.id = ? AND f.project_id = ?
-      `
+          id,
+          project_id,
+          original_name,
+          stored_name,
+          mime_type,
+          file_size,
+          description,
+          created_at,
+          uploaded_by,
+          users:users (
+            first_name,
+            last_name,
+            email,
+            avatar
+          )
+        `
         )
-        .get(fileId, projectId);
+        .eq('id', fileId)
+        .eq('project_id', projectId)
+        .maybeSingle();
+
+      if (error) {
+        return next(error);
+      }
 
       if (!file) {
         return res.status(404).json({
@@ -267,9 +304,25 @@ router.get(
         });
       }
 
+      const shapedFile = {
+        id: file.id,
+        project_id: file.project_id,
+        original_name: file.original_name,
+        stored_name: file.stored_name,
+        mime_type: file.mime_type,
+        file_size: file.file_size,
+        description: file.description,
+        created_at: file.created_at,
+        uploaded_by: file.uploaded_by,
+        first_name: file.users.first_name,
+        last_name: file.users.last_name,
+        email: file.users.email,
+        avatar: file.users.avatar,
+      };
+
       res.json({
         success: true,
-        data: { file },
+        data: { file: shapedFile },
       });
     } catch (error) {
       next(error);
@@ -286,19 +339,20 @@ router.get(
   param('projectId').isInt().toInt(),
   param('fileId').isInt().toInt(),
   requireProjectAccess,
-  (req, res, next) => {
+  async (req, res, next) => {
     try {
       const { projectId, fileId } = req.params;
 
-      const file = db
-        .prepare(
-          `
-        SELECT original_name, file_path, mime_type
-        FROM files
-        WHERE id = ? AND project_id = ?
-      `
-        )
-        .get(fileId, projectId);
+      const { data: file, error } = await db
+        .from('files')
+        .select('original_name, file_path, mime_type')
+        .eq('id', fileId)
+        .eq('project_id', projectId)
+        .maybeSingle();
+
+      if (error) {
+        return next(error);
+      }
 
       if (!file) {
         return res.status(404).json({
@@ -332,19 +386,20 @@ router.delete(
   param('projectId').isInt().toInt(),
   param('fileId').isInt().toInt(),
   requireProjectAccess,
-  (req, res, next) => {
+  async (req, res, next) => {
     try {
       const { projectId, fileId } = req.params;
 
-      const file = db
-        .prepare(
-          `
-        SELECT id, uploaded_by, file_path, original_name
-        FROM files
-        WHERE id = ? AND project_id = ?
-      `
-        )
-        .get(fileId, projectId);
+      const { data: file, error: fileError } = await db
+        .from('files')
+        .select('id, uploaded_by, file_path, original_name')
+        .eq('id', fileId)
+        .eq('project_id', projectId)
+        .maybeSingle();
+
+      if (fileError) {
+        return next(fileError);
+      }
 
       if (!file) {
         return res.status(404).json({
@@ -362,7 +417,11 @@ router.delete(
       }
 
       // Delete from database
-      db.prepare('DELETE FROM files WHERE id = ?').run(fileId);
+      const { error: deleteError } = await db.from('files').delete().eq('id', fileId);
+
+      if (deleteError) {
+        return next(deleteError);
+      }
 
       // Delete from disk
       if (fs.existsSync(file.file_path)) {

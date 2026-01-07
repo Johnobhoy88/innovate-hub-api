@@ -112,10 +112,10 @@ const setupApp = async () => {
   }
 
   await initDatabase();
-  initSchema();
+  await initSchema();
 
   if (config.nodeEnv === 'development') {
-    seedDemoData();
+    await seedDemoData();
   }
 
   const authRoutes = require('./routes/auth');
@@ -214,13 +214,6 @@ const shutdown = () => {
 
   server.close(() => {
     logger.info('HTTP server closed');
-    try {
-      const { db } = require('./models/database');
-      db.close();
-      logger.info('Database connection closed');
-    } catch (e) {
-      // Database might not be initialized
-    }
     process.exit(0);
   });
 

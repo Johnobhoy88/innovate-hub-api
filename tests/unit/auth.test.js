@@ -10,7 +10,6 @@ describe('Auth API', () => {
   });
 
   afterAll(async () => {
-    db.close();
     await stopServer();
   });
 

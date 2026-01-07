@@ -30,7 +30,10 @@ describe('WebSocket Messaging & File Events', () => {
       first_name: 'Lead',
       last_name: 'Socket',
     });
-    db.prepare("UPDATE users SET role = 'team_lead' WHERE email = ?").run('ws-lead@test.com');
+    await db
+      .from('users')
+      .update({ role: 'team_lead' })
+      .eq('email', 'ws-lead@test.com');
     let res = await request(app)
       .post('/api/v1/auth/login')
       .send({ email: 'ws-lead@test.com', password: 'password123' });
@@ -109,9 +112,6 @@ describe('WebSocket Messaging & File Events', () => {
       await new Promise(resolve => serverRef.close(resolve));
     }
     await stopServer();
-    if (db) {
-      db.close();
-    }
     // Clean uploads created during tests
     const uploadRoot = path.resolve(path.join(__dirname, '../test-uploads'));
     if (fs.existsSync(uploadRoot)) {

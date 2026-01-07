@@ -11,9 +11,20 @@ module.exports = {
     expiresIn: process.env.JWT_EXPIRES_IN || '7d',
   },
 
-  // Database
+  // Database (legacy - no longer used when Supabase is configured)
   database: {
     path: process.env.DATABASE_PATH || './data/innovate-hub.db',
+  },
+
+  // Supabase (PostgreSQL)
+  supabase: {
+    url: process.env.SUPABASE_URL || '',
+    // Prefer explicit service key vars, fall back to anon key only if needed
+    serviceRoleKey:
+      process.env.SUPABASE_SERVICE_KEY ||
+      process.env.SUPABASE_SERVICE_ROLE_KEY ||
+      process.env.SUPABASE_ANON_KEY ||
+      '',
   },
 
   // CORS

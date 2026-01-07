@@ -22,7 +22,10 @@ describe('Files API', () => {
       first_name: 'Files',
       last_name: 'Lead',
     });
-    db.prepare("UPDATE users SET role = 'team_lead' WHERE email = ?").run('files-lead@test.com');
+    await db
+      .from('users')
+      .update({ role: 'team_lead' })
+      .eq('email', 'files-lead@test.com');
     let res = await request(app)
       .post('/api/v1/auth/login')
       .send({ email: 'files-lead@test.com', password: 'password123' });
@@ -68,13 +71,11 @@ describe('Files API', () => {
   });
 
   afterAll(async () => {
-    if (db) {
-      db.close();
-    }
     await stopServer();
     const uploadRoot = path.resolve(path.join(__dirname, '../test-uploads'));
     if (fs.existsSync(uploadRoot)) {
       fs.rmSync(uploadRoot, { recursive: true, force: true });
+   { recursive: true, force: true });
     }
   });
 

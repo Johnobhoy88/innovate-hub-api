@@ -24,7 +24,10 @@ describe('Messages API', () => {
       last_name: 'Lead',
     });
     _leadId = res.body.data.user.id;
-    db.prepare("UPDATE users SET role = 'team_lead' WHERE email = ?").run('msg-lead@test.com');
+    await db
+      .from('users')
+      .update({ role: 'team_lead' })
+      .eq('email', 'msg-lead@test.com');
     res = await request(app)
       .post('/api/v1/auth/login')
       .send({ email: 'msg-lead@test.com', password: 'password123' });
@@ -70,9 +73,6 @@ describe('Messages API', () => {
   });
 
   afterAll(async () => {
-    if (db) {
-      db.close();
-    }
     await stopServer();
   });
 

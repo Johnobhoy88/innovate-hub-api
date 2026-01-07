@@ -21,57 +21,40 @@ router.get(
     query('page').optional().isInt({ min: 1 }).toInt(),
     query('limit').optional().isInt({ min: 1, max: 100 }).toInt(),
   ],
-  (req, res, next) => {
+  async (req, res, next) => {
     try {
       const { search, role, page = 1, limit = 20 } = req.query;
       const offset = (page - 1) * limit;
+      const from = offset;
+      const to = offset + limit - 1;
 
-      let whereClause = 'WHERE active = 1';
-      const params = [];
+      let queryBuilder = db
+        .from('users')
+        .select('id, email, first_name, last_name, role, avatar, created_at', {
+          count: 'exact',
+        })
+        .eq('active', true)
+        .order('first_name', { ascending: true })
+        .order('last_name', { ascending: true });
 
       if (search) {
-        whereClause += ` AND (
-          first_name LIKE ? OR
-          last_name LIKE ? OR
-          email LIKE ?
-        )`;
         const searchTerm = `%${search}%`;
-        params.push(searchTerm, searchTerm, searchTerm);
+        queryBuilder = queryBuilder.or(
+          `first_name.ilike.${searchTerm},last_name.ilike.${searchTerm},email.ilike.${searchTerm}`
+        );
       }
 
       if (role) {
-        whereClause += ' AND role = ?';
-        params.push(role);
+        queryBuilder = queryBuilder.eq('role', role);
       }
 
-      // Get total count
-      const { total } = db
-        .prepare(
-          `
-        SELECT COUNT(*) as total FROM users ${whereClause}
-      `
-        )
-        .get(...params);
+      const { data: users, error, count } = await queryBuilder.range(from, to);
 
-      // Get users (exclude password hash)
-      const users = db
-        .prepare(
-          `
-        SELECT
-          id,
-          email,
-          first_name,
-          last_name,
-          role,
-          avatar,
-          created_at
-        FROM users
-        ${whereClause}
-        ORDER BY first_name, last_name
-        LIMIT ? OFFSET ?
-      `
-        )
-        .all(...params, limit, offset);
+      if (error) {
+        return next(error);
+      }
+
+      const total = count || 0;
 
       res.json({
         success: true,
@@ -95,26 +78,20 @@ router.get(
  * GET /api/v1/users/:userId
  * Get single user details
  */
-router.get('/:userId', param('userId').isInt().toInt(), (req, res, next) => {
+router.get('/:userId', param('userId').isInt().toInt(), async (req, res, next) => {
   try {
     const { userId } = req.params;
 
-    const user = db
-      .prepare(
-        `
-        SELECT
-          id,
-          email,
-          first_name,
-          last_name,
-          role,
-          avatar,
-          created_at
-        FROM users
-        WHERE id = ? AND active = 1
-      `
-      )
-      .get(userId);
+    const { data: user, error: userError } = await db
+      .from('users')
+      .select('id, email, first_name, last_name, role, avatar, created_at')
+      .eq('id', userId)
+      .eq('active', true)
+      .maybeSingle();
+
+    if (userError) {
+      return next(userError);
+    }
 
     if (!user) {
       return res.status(404).json({
@@ -123,21 +100,36 @@ router.get('/:userId', param('userId').isInt().toInt(), (req, res, next) => {
       });
     }
 
-    // Get user's projects (that current user also has access to)
-    const sharedProjects = db
-      .prepare(
-        `
-        SELECT DISTINCT
-          p.id,
-          p.name,
-          p.project_status
-        FROM projects p
-        JOIN project_members pm1 ON pm1.project_id = p.id AND pm1.user_id = ?
-        JOIN project_members pm2 ON pm2.project_id = p.id AND pm2.user_id = ?
-        ORDER BY p.name
-      `
-      )
-      .all(userId, req.user.id);
+    // Get user's projects that current user also has access to
+    const [{ data: userMemberships, error: userMembershipError }, { data: currentUserMemberships, error: currentMembershipError }] =
+      await Promise.all([
+        db.from('project_members').select('project_id').eq('user_id', userId),
+        db.from('project_members').select('project_id').eq('user_id', req.user.id),
+      ]);
+
+    if (userMembershipError || currentMembershipError) {
+      return next(userMembershipError || currentMembershipError);
+    }
+
+    const userProjectIds = new Set((userMemberships || []).map(m => m.project_id));
+    const currentUserProjectIds = new Set((currentUserMemberships || []).map(m => m.project_id));
+
+    const sharedProjectIds = [...userProjectIds].filter(id => currentUserProjectIds.has(id));
+
+    let sharedProjects = [];
+    if (sharedProjectIds.length > 0) {
+      const { data: projects, error: projectError } = await db
+        .from('projects')
+        .select('id, name, project_status')
+        .in('id', sharedProjectIds)
+        .order('name', { ascending: true });
+
+      if (projectError) {
+        return next(projectError);
+      }
+
+      sharedProjects = projects || [];
+    }
 
     res.json({
       success: true,
@@ -159,7 +151,7 @@ router.put(
   '/:userId/role',
   param('userId').isInt().toInt(),
   requireRole('team_lead'),
-  (req, res, next) => {
+  async (req, res, next) => {
     try {
       const { userId } = req.params;
       const { role } = req.body;
@@ -179,30 +171,35 @@ router.put(
         });
       }
 
-      const user = db.prepare('SELECT id FROM users WHERE id = ?').get(userId);
-      if (!user) {
+      const { data: existingUser, error: existingUserError } = await db
+        .from('users')
+        .select('id')
+        .eq('id', userId)
+        .maybeSingle();
+
+      if (existingUserError) {
+        return next(existingUserError);
+      }
+
+      if (!existingUser) {
         return res.status(404).json({
           success: false,
           error: 'User not found',
         });
       }
 
-      db.prepare(
-        `
-        UPDATE users SET role = ?, updated_at = datetime('now') WHERE id = ?
-      `
-      ).run(role, userId);
+      const { data: updatedUser, error: updateError } = await db
+        .from('users')
+        .update({ role, updated_at: new Date().toISOString() })
+        .eq('id', userId)
+        .select('id, email, first_name, last_name, role, avatar, created_at, updated_at')
+        .single();
+
+      if (updateError) {
+        return next(updateError);
+      }
 
       logger.info('User role updated', { userId, newRole: role, updatedBy: req.user.id });
-
-      const updatedUser = db
-        .prepare(
-          `
-        SELECT id, email, first_name, last_name, role, avatar, created_at, updated_at
-        FROM users WHERE id = ?
-      `
-        )
-        .get(userId);
 
       res.json({
         success: true,

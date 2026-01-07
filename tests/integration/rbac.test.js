@@ -14,29 +14,47 @@ describe('RBAC - Role-Based Access Control', () => {
     await startServer();
     db = database.db;
 
-    // Create team lead user
+    // Create team lead user directly in DB
     const passwordHash = bcrypt.hashSync('password123', 10);
 
-    const teamLeadResult = db
-      .prepare(
-        `
-      INSERT INTO users (email, password_hash, first_name, last_name, role)
-      VALUES (?, ?, ?, ?, 'team_lead')
-    `
-      )
-      .run('teamlead@test.com', passwordHash, 'Team', 'Lead');
-    teamLeadId = teamLeadResult.lastInsertRowid;
+    const { data: teamLeadInsert, error: teamLeadError } = await db
+      .from('users')
+      .insert({
+        email: 'teamlead@test.com',
+        password_hash: passwordHash,
+        first_name: 'Team',
+        last_name: 'Lead',
+        role: 'team_lead',
+        active: true,
+      })
+      .select('id')
+      .single();
 
-    // Create member user
-    const memberResult = db
-      .prepare(
-        `
-      INSERT INTO users (email, password_hash, first_name, last_name, role)
-      VALUES (?, ?, ?, ?, 'member')
-    `
-      )
-      .run('member@test.com', passwordHash, 'Regular', 'Member');
-    memberId = memberResult.lastInsertRowid;
+    if (teamLeadError) {
+      throw teamLeadError;
+    }
+
+    teamLeadId = teamLeadInsert.id;
+
+    // Create member user directly in DB
+    const { data: memberInsert, error: memberError } = await db
+      .from('users')
+      .insert({
+        email: 'member@test.com',
+        password_hash: passwordHash,
+        first_name: 'Regular',
+        last_name: 'Member',
+        role: 'member',
+        active: true,
+      })
+      .select('id')
+      .single();
+
+    if (memberError) {
+      throw memberError;
+    }
+
+    memberId = memberInsert.id;
 
     // Login both users
     const leadLogin = await request(app)
@@ -51,7 +69,6 @@ describe('RBAC - Role-Based Access Control', () => {
   });
 
   afterAll(async () => {
-    db.close();
     await stopServer();
   });
 
@@ -156,19 +173,27 @@ describe('RBAC - Role-Based Access Control', () => {
 
   describe('User Role Management', () => {
     it('should allow team lead to change user roles', async () => {
-      // Create a new user to change
+      // Create a new user to change directly in DB
       const passwordHash = bcrypt.hashSync('password123', 10);
-      const newUser = db
-        .prepare(
-          `
-        INSERT INTO users (email, password_hash, first_name, last_name, role)
-        VALUES (?, ?, ?, ?, 'member')
-      `
-        )
-        .run('newuser@test.com', passwordHash, 'New', 'User');
+      const { data: newUser, error: newUserError } = await db
+        .from('users')
+        .insert({
+          email: 'newuser@test.com',
+          password_hash: passwordHash,
+          first_name: 'New',
+          last_name: 'User',
+          role: 'member',
+          active: true,
+        })
+        .select('id')
+        .single();
+
+      if (newUserError) {
+        throw newUserError;
+      }
 
       const res = await request(app)
-        .put(`/api/v1/users/${newUser.lastInsertRowid}/role`)
+        .put(`/api/v1/users/${newUser.id}/role`)
         .set('Authorization', `Bearer ${teamLeadToken}`)
         .send({ role: 'team_lead' });
 

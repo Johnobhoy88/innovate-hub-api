@@ -23,58 +23,70 @@ router.get(
     query('after').optional().isISO8601(), // For real-time sync
   ],
   requireProjectAccess,
-  (req, res, next) => {
+  async (req, res, next) => {
     try {
       const { projectId } = req.params;
       const { page = 1, limit = 50, before, after } = req.query;
       const offset = (page - 1) * limit;
+      const from = offset;
+      const to = offset + limit - 1;
 
-      let whereClause = 'WHERE m.project_id = ?';
-      const params = [projectId];
+      let queryBuilder = db
+        .from('messages')
+        .select(
+          `
+          id,
+          project_id,
+          user_id,
+          content,
+          message_type,
+          created_at,
+          updated_at,
+          users:users (
+            first_name,
+            last_name,
+            avatar,
+            email
+          )
+        `,
+          { count: 'exact' }
+        )
+        .eq('project_id', projectId)
+        .order('created_at', { ascending: false });
 
-      // Support cursor-based pagination for real-time
       if (before) {
-        whereClause += ' AND m.created_at < ?';
-        params.push(before);
+        queryBuilder = queryBuilder.lt('created_at', before);
       }
       if (after) {
-        whereClause += ' AND m.created_at > ?';
-        params.push(after);
+        queryBuilder = queryBuilder.gt('created_at', after);
       }
 
-      // Get total count
-      const { total } = db
-        .prepare(
-          `
-        SELECT COUNT(*) as total FROM messages m ${whereClause}
-      `
-        )
-        .get(...params);
+      const {
+        data: rows,
+        error,
+        count,
+      } = await queryBuilder.range(from, to);
 
-      // Get messages with user info
-      const messages = db
-        .prepare(
-          `
-        SELECT
-          m.id,
-          m.project_id,
-          m.user_id,
-          m.content,
-          m.message_type,
-          m.created_at,
-          m.updated_at,
-          u.first_name,
-          u.last_name,
-          u.avatar,
-          u.email
-        FROM messages m
-        JOIN users u ON u.id = m.user_id
-        ${whereClause}
-        ORDER BY m.created_at DESC
-        LIMIT ? OFFSET ?
-      `
-        )
-        .all(...params, limit, offset);
+      if (error) {
+        return next(error);
+      }
+
+      const total = count || 0;
+
+      const messages =
+        rows?.map(row => ({
+          id: row.id,
+          project_id: row.project_id,
+          user_id: row.user_id,
+          content: row.content,
+          message_type: row.message_type,
+          created_at: row.created_at,
+          updated_at: row.updated_at,
+          first_name: row.users.first_name,
+          last_name: row.users.last_name,
+          avatar: row.users.avatar,
+          email: row.users.email,
+        })) || [];
 
       // Reverse to get chronological order for display
       messages.reverse();
@@ -110,7 +122,7 @@ router.post(
     body('message_type').optional().isIn(['text', 'system', 'file']).default('text'),
   ],
   requireProjectAccess,
-  (req, res, next) => {
+  async (req, res, next) => {
     try {
       const errors = validationResult(req);
       if (!errors.isEmpty()) {
@@ -124,52 +136,79 @@ router.post(
       const { projectId } = req.params;
       const { content, message_type = 'text' } = req.body;
 
-      // Insert message
-      const result = db
-        .prepare(
+      // Insert message and fetch with user info in a single round-trip
+      const {
+        data: message,
+        error,
+      } = await db
+        .from('messages')
+        .insert({
+          project_id: projectId,
+          user_id: req.user.id,
+          content,
+          message_type,
+        })
+        .select(
           `
-        INSERT INTO messages (project_id, user_id, content, message_type)
-        VALUES (?, ?, ?, ?)
-      `
+          id,
+          project_id,
+          user_id,
+          content,
+          message_type,
+          created_at,
+          updated_at,
+          users:users (
+            first_name,
+            last_name,
+            avatar,
+            email
+          )
+        `
         )
-        .run(projectId, req.user.id, content, message_type);
+        .single();
 
-      // Get full message with user info
-      const message = db
-        .prepare(
-          `
-        SELECT
-          m.id,
-          m.project_id,
-          m.user_id,
-          m.content,
-          m.message_type,
-          m.created_at,
-          m.updated_at,
-          u.first_name,
-          u.last_name,
-          u.avatar,
-          u.email
-        FROM messages m
-        JOIN users u ON u.id = m.user_id
-        WHERE m.id = ?
-      `
-        )
-        .get(result.lastInsertRowid);
+      if (error) {
+        return next(error);
+      }
+
+      const shapedMessage = {
+        id: message.id,
+        project_id: message.project_id,
+        user_id: message.user_id,
+        content: message.content,
+        message_type: message.message_type,
+        created_at: message.created_at,
+        updated_at: message.updated_at,
+        first_name: message.users.first_name,
+        last_name: message.users.last_name,
+        avatar: message.users.avatar,
+        email: message.users.email,
+      };
 
       // Update project's updated_at
-      db.prepare("UPDATE projects SET updated_at = datetime('now') WHERE id = ?").run(projectId);
+      const { error: updateProjectError } = await db
+        .from('projects')
+        .update({ updated_at: new Date().toISOString() })
+        .eq('id', projectId);
+
+      if (updateProjectError) {
+        return next(updateProjectError);
+      }
 
       // Broadcast via WebSocket (handled by index.js)
       if (req.app.get('io')) {
-        req.app.get('io').to(`project:${projectId}`).emit('message:new', message);
+        req.app.get('io').to(`project:${projectId}`).emit('message:new', shapedMessage);
       }
 
-      logger.debug('Message created', { messageId: message.id, projectId, userId: req.user.id });
+      logger.debug('Message created', {
+        messageId: shapedMessage.id,
+        projectId,
+        userId: req.user.id,
+      });
 
       res.status(201).json({
         success: true,
-        data: { message },
+        data: { message: shapedMessage },
       });
     } catch (error) {
       next(error);
@@ -187,7 +226,7 @@ router.put(
   param('messageId').isInt().toInt(),
   [body('content').trim().notEmpty().withMessage('Message content required')],
   requireProjectAccess,
-  (req, res, next) => {
+  async (req, res, next) => {
     try {
       const errors = validationResult(req);
       if (!errors.isEmpty()) {
@@ -202,9 +241,16 @@ router.put(
       const { content } = req.body;
 
       // Check ownership
-      const existingMessage = db
-        .prepare('SELECT user_id FROM messages WHERE id = ? AND project_id = ?')
-        .get(messageId, projectId);
+      const { data: existingMessage, error: existingError } = await db
+        .from('messages')
+        .select('user_id')
+        .eq('id', messageId)
+        .eq('project_id', projectId)
+        .maybeSingle();
+
+      if (existingError) {
+        return next(existingError);
+      }
 
       if (!existingMessage) {
         return res.status(404).json({
@@ -221,43 +267,61 @@ router.put(
       }
 
       // Update message
-      db.prepare(
-        `
-        UPDATE messages SET content = ?, updated_at = datetime('now')
-        WHERE id = ?
-      `
-      ).run(content, messageId);
-
-      const message = db
-        .prepare(
+      const {
+        data: message,
+        error: updateError,
+      } = await db
+        .from('messages')
+        .update({
+          content,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', messageId)
+        .select(
           `
-        SELECT
-          m.id,
-          m.project_id,
-          m.user_id,
-          m.content,
-          m.message_type,
-          m.created_at,
-          m.updated_at,
-          u.first_name,
-          u.last_name,
-          u.avatar,
-          u.email
-        FROM messages m
-        JOIN users u ON u.id = m.user_id
-        WHERE m.id = ?
-      `
+          id,
+          project_id,
+          user_id,
+          content,
+          message_type,
+          created_at,
+          updated_at,
+          users:users (
+            first_name,
+            last_name,
+            avatar,
+            email
+          )
+        `
         )
-        .get(messageId);
+        .single();
+
+      if (updateError) {
+        return next(updateError);
+      }
+
+      const shapedMessage = {
+        id: message.id,
+        project_id: message.project_id,
+        user_id: message.user_id,
+        content: message.content,
+        message_type: message.message_type,
+        created_at: message.created_at,
+        updated_at: message.updated_at,
+        first_name: message.users.first_name,
+        last_name: message.users.last_name,
+        avatar: message.users.avatar,
+        email: message.users.email,
+      };
 
       // Broadcast update
       if (req.app.get('io')) {
-        req.app.get('io').to(`project:${projectId}`).emit('message:updated', message);
+        req.app.get('io').to(`project:${projectId}`).emit('message:updated', shapedMessage);
       }
 
       res.json({
         success: true,
-        data: { message },
+        data: { message: shapedMessage },
       });
     } catch (error) {
       next(error);
@@ -274,14 +338,21 @@ router.delete(
   param('projectId').isInt().toInt(),
   param('messageId').isInt().toInt(),
   requireProjectAccess,
-  (req, res, next) => {
+  async (req, res, next) => {
     try {
       const { projectId, messageId } = req.params;
 
       // Check message exists
-      const message = db
-        .prepare('SELECT user_id FROM messages WHERE id = ? AND project_id = ?')
-        .get(messageId, projectId);
+      const { data: message, error: messageError } = await db
+        .from('messages')
+        .select('user_id')
+        .eq('id', messageId)
+        .eq('project_id', projectId)
+        .maybeSingle();
+
+      if (messageError) {
+        return next(messageError);
+      }
 
       if (!message) {
         return res.status(404).json({
@@ -298,7 +369,11 @@ router.delete(
         });
       }
 
-      db.prepare('DELETE FROM messages WHERE id = ?').run(messageId);
+      const { error: deleteError } = await db.from('messages').delete().eq('id', messageId);
+
+      if (deleteError) {
+        return next(deleteError);
+      }
 
       // Broadcast deletion
       if (req.app.get('io')) {

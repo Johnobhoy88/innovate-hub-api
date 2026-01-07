@@ -30,7 +30,10 @@ describe('Users API', () => {
     user1Id = loginLead.body.data.user.id;
 
     // Promote to team_lead
-    database.db.prepare("UPDATE users SET role = 'team_lead' WHERE id = ?").run(user1Id);
+    await database.db
+      .from('users')
+      .update({ role: 'team_lead' })
+      .eq('id', user1Id);
 
     // User 2: Member
     const _registerMember = await request(app).post('/api/v1/auth/register').send({
@@ -175,7 +178,11 @@ describe('Users API', () => {
       expect(res.body.data.user.role).toBe('team_lead');
 
       // Verify in DB
-      const user = database.db.prepare('SELECT role FROM users WHERE id = ?').get(user3Id);
+      const { data: user } = await database.db
+        .from('users')
+        .select('role')
+        .eq('id', user3Id)
+        .single();
       expect(user.role).toBe('team_lead');
     });
 

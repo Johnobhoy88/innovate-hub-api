@@ -47,6 +47,7 @@
     "url": "git+https://github.com/Johnobhoy88/innovate-hub-api.git"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.0.0",
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
     "dotenv": "^16.3.1",
@@ -56,7 +57,6 @@
     "jsonwebtoken": "^9.0.2",
     "multer": "^1.4.5-lts.1",
     "socket.io": "^4.7.2",
-    "sql.js": "^1.10.3",
     "uuid": "^9.0.1",
     "winston": "^3.11.0"
   },
