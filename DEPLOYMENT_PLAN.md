@@ -224,4 +224,3 @@ curl https://innovate-hub-api.onrender.com/api/v1/projects \
 ---
 
 Generated: 2026-01-05
-JWT Secret: 5ab21f9dc4c301216384cef94e50003f4e027f567bf66693207e07d89acf8db81e131c8633ec893aa77d84d5a75487aed8ffe96ddf2911c071d8dfbe9eac801d

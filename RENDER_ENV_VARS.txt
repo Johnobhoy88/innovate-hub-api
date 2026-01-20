@@ -8,7 +8,7 @@ NODE_ENV
 production
 
 JWT_SECRET
-5ab21f9dc4c301216384cef94e50003f4e027f567bf66693207e07d89acf8db81e131c8633ec893aa77d84d5a75487aed8ffe96ddf2911c071d8dfbe9eac801d
+[GENERATE_YOUR_OWN_SECRET_USING: node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"]
 
 CORS_ORIGINS
 [REPLACE WITH YOUR WEWEB URL - example: https://your-app.weweb.io]

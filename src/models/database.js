@@ -1,6 +1,7 @@
 const initSqlJs = require('sql.js');
 const path = require('path');
 const fs = require('fs');
+const logger = require('../utils/logger');
 
 // Ensure data directory exists
 const dataDir = path.join(__dirname, '../../data');
@@ -137,11 +138,11 @@ const initDatabase = async () => {
     // Load existing database
     const buffer = fs.readFileSync(dbPath);
     sqlDb = new SQL.Database(buffer);
-    console.log('Loaded existing database from', dbPath);
+    logger.info('Loaded existing database', { path: dbPath });
   } else {
     // Create new database
     sqlDb = new SQL.Database();
-    console.log('Created new database');
+    logger.info('Created new database');
   }
 
   db = new DatabaseWrapper(sqlDb);
@@ -251,7 +252,7 @@ const initSchema = () => {
     CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
   `);
 
-  console.log('Database schema initialized');
+  logger.info('Database schema initialized');
 };
 
 // Seed demo data for testing
@@ -262,7 +263,7 @@ const seedDemoData = () => {
   // Check if users already exist
   const existingUsers = database.prepare('SELECT COUNT(*) as count FROM users').get();
   if (existingUsers.count > 0) {
-    console.log('Demo data already exists, skipping seed');
+    logger.info('Demo data already exists, skipping seed');
     return;
   }
 
@@ -342,10 +343,11 @@ const seedDemoData = () => {
   // Save to disk
   database._save();
 
-  console.log('Demo data seeded successfully');
-  console.log('Test credentials:');
-  console.log('  Team Lead: lead@innovate.co / password123');
-  console.log('  Member: member@innovate.co / password123');
+  logger.info('Demo data seeded successfully');
+  logger.info('Test credentials:', {
+    teamLead: 'lead@innovate.co / password123',
+    member: 'member@innovate.co / password123',
+  });
 };
 
 // Export a proxy that lazily gets db
