@@ -46,6 +46,17 @@ Click **Create Web Service** and wait for deployment to complete.
 
 Your API will be live at: `https://innovate-hub-api.onrender.com`
 
+### Database Schema
+
+See [Database_Schema.md](Database_Schema.md) for complete table definitions and relationships.
+
+**Tables:**
+- `users` - User accounts with roles (team_lead, member)
+- `projects` - Project entities
+- `project_members` - User-project associations
+- `messages` - Real-time chat messages
+- `files` - Uploaded file metadata
+
 ---
 
 ## Phase 2: Connect WeWeb to API
