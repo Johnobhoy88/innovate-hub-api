@@ -4,7 +4,17 @@
 [![Security](https://github.com/Johnobhoy88/innovate-hub-api/actions/workflows/security.yml/badge.svg)](https://github.com/Johnobhoy88/innovate-hub-api/actions/workflows/security.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-Project collaboration API with real-time messaging, file sharing, and role-based access control. Built with Express.js, Socket.io, and SQLite.
+Project collaboration API with real-time messaging, file sharing, and role-based access control.
+
+## Tech Stack
+
+| Layer | Technology |
+|-------|------------|
+| **Backend** | Express.js + Node.js |
+| **Database** | SQLite (sql.js) |
+| **Real-time** | Socket.io |
+| **Deployment** | [Render](https://render.com) |
+| **Frontend** | [WeWeb](https://www.weweb.io) (separate repo) |
 
 ## Features
 

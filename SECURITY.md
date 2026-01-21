@@ -53,9 +53,8 @@ When deploying this application:
 
 ### Database
 
-- Use file-based SQLite only for development/small deployments
-- For production scale, consider PostgreSQL
-- Regular backups
+- SQLite database with persistent disk storage on Render
+- Regular backups of `/data/innovate-hub.db`
 - Encrypt sensitive data at rest
 
 ### Network
