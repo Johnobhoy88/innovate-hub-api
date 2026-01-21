@@ -4,7 +4,7 @@
 [![Security](https://github.com/Johnobhoy88/innovate-hub-api/actions/workflows/security.yml/badge.svg)](https://github.com/Johnobhoy88/innovate-hub-api/actions/workflows/security.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
-Enterprise-grade project collaboration hub API with real-time messaging, file sharing, and role-based access control.
+Project collaboration API with real-time messaging, file sharing, and role-based access control. Built with Express.js, Socket.io, and SQLite.
 
 ## Features
 
@@ -111,6 +111,53 @@ const socket = io('https://your-api.com', {
 - `file:uploaded` / `file:deleted` - File events
 - `typing:start` / `typing:stop` - Typing indicators
 - `project:online-users` - Online users list
+
+### Example API Calls
+
+**Login:**
+```bash
+curl -X POST http://localhost:3000/api/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"lead@innovate.co","password":"password123"}'
+```
+
+**Get Projects (authenticated):**
+```bash
+curl http://localhost:3000/api/v1/projects \
+  -H "Authorization: Bearer YOUR_TOKEN_HERE"
+```
+
+**Send Message:**
+```bash
+curl -X POST http://localhost:3000/api/v1/projects/1/messages \
+  -H "Authorization: Bearer YOUR_TOKEN_HERE" \
+  -H "Content-Type: application/json" \
+  -d '{"content":"Hello team!"}'
+```
+
+### WebSocket Connection Example
+
+```javascript
+import { io } from 'socket.io-client';
+
+const socket = io('http://localhost:3000', {
+  auth: { token: 'your-jwt-token' }
+});
+
+socket.on('connect', () => {
+  console.log('Connected');
+  socket.emit('project:join', { projectId: 1 });
+});
+
+socket.on('message:new', (message) => {
+  console.log('New message:', message);
+});
+
+socket.emit('message:send', {
+  projectId: 1,
+  content: 'Hello via WebSocket!'
+});
+```
 
 ## Development
 
