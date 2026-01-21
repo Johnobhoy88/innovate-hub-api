@@ -23,7 +23,7 @@ Set the following in Render Dashboard:
 
 **Required:**
 - `NODE_ENV` = `production`
-- `JWT_SECRET` = `5ab21f9dc4c301216384cef94e50003f4e027f567bf66693207e07d89acf8db81e131c8633ec893aa77d84d5a75487aed8ffe96ddf2911c071d8dfbe9eac801d`
+- `JWT_SECRET` = `[GENERATE_YOUR_OWN - see command below]`
 - `CORS_ORIGINS` = (will be set after getting WeWeb URL)
 
 **Optional (defaults are fine):**
