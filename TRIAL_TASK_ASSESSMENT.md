@@ -6,7 +6,7 @@ This document maps the trial task requirements to their implementation in the In
 
 | Requirement | Implementation | Location | Status |
 |-------------|----------------|----------|--------|
-| Clear data model | 5 tables: users, projects, project_members, messages, files | `src/models/database.js`, `Database_Schema.md` | Complete |
+| Clear data model | 5 tables: users, projects, project_members, messages, files | `src/models/database.js`, `DATABASE_SCHEMA.md` | Complete |
 | Role-based access | team_lead vs member roles with middleware enforcement | `src/middleware/auth.js` | Complete |
 | Real-time messaging | Socket.io with project rooms, typing indicators | `src/websocket/socketHandler.js` | Complete |
 | File management | Upload, download, delete with metadata tracking | `src/routes/files.js` | Complete |

@@ -48,7 +48,7 @@ Your API will be live at: `https://innovate-hub-api.onrender.com`
 
 ### Database Schema
 
-See [Database_Schema.md](Database_Schema.md) for complete table definitions and relationships.
+See [DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) for complete table definitions and relationships.
 
 **Tables:**
 - `users` - User accounts with roles (team_lead, member)
