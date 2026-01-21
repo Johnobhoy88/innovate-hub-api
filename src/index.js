@@ -206,6 +206,7 @@ const stopServer = async () => {
   }
 
   isServerListening = false;
+  isAppInitialized = false;
 };
 
 // Graceful shutdown

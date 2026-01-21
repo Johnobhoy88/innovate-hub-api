@@ -83,14 +83,20 @@ describe('WebSocket Messaging & File Events', () => {
     // Join project room
     await Promise.all([
       new Promise((resolve, reject) => {
-        leadSocket.once('project:joined', resolve);
+        const timer = setTimeout(() => reject(new Error('Lead join timeout')), 3000);
+        leadSocket.once('project:joined', () => {
+          clearTimeout(timer);
+          resolve();
+        });
         leadSocket.emit('project:join', { projectId });
-        setTimeout(() => reject(new Error('Lead join timeout')), 3000);
       }),
       new Promise((resolve, reject) => {
-        memberSocket.once('project:joined', resolve);
+        const timer = setTimeout(() => reject(new Error('Member join timeout')), 3000);
+        memberSocket.once('project:joined', () => {
+          clearTimeout(timer);
+          resolve();
+        });
         memberSocket.emit('project:join', { projectId });
-        setTimeout(() => reject(new Error('Member join timeout')), 3000);
       }),
     ]);
   });
@@ -156,9 +162,12 @@ describe('WebSocket Messaging & File Events', () => {
     });
 
     const errorPayload = await new Promise((resolve, reject) => {
-      outsiderSocket.once('error', resolve);
+      const timer = setTimeout(() => reject(new Error('No error emitted for unauthorized join')), 3000);
+      outsiderSocket.once('error', (data) => {
+        clearTimeout(timer);
+        resolve(data);
+      });
       outsiderSocket.emit('project:join', { projectId });
-      setTimeout(() => reject(new Error('No error emitted for unauthorized join')), 3000);
     });
 
     expect(errorPayload).toHaveProperty('message', 'Access denied to this project');
@@ -167,8 +176,11 @@ describe('WebSocket Messaging & File Events', () => {
 
   it('emits file:uploaded to room on file upload', async () => {
     const fileUploaded = new Promise((resolve, reject) => {
-      leadSocket.once('file:uploaded', resolve);
-      setTimeout(() => reject(new Error('file:uploaded not received')), 5000);
+      const timer = setTimeout(() => reject(new Error('file:uploaded not received')), 5000);
+      leadSocket.once('file:uploaded', (data) => {
+        clearTimeout(timer);
+        resolve(data);
+      });
     });
 
     await request(app)
@@ -185,8 +197,11 @@ describe('WebSocket Messaging & File Events', () => {
 
   it('emits typing start/stop and returns online users', async () => {
     const typingStarted = new Promise((resolve, reject) => {
-      leadSocket.once('typing:started', resolve);
-      setTimeout(() => reject(new Error('typing:started not received')), 3000);
+      const timer = setTimeout(() => reject(new Error('typing:started not received')), 3000);
+      leadSocket.once('typing:started', (data) => {
+        clearTimeout(timer);
+        resolve(data);
+      });
     });
 
     memberSocket.emit('typing:start', { projectId });
@@ -195,9 +210,12 @@ describe('WebSocket Messaging & File Events', () => {
     expect(startedPayload.user.email).toBe('ws-member@test.com');
 
     const onlineUsers = await new Promise((resolve, reject) => {
-      memberSocket.once('project:online-users', resolve);
+      const timer = setTimeout(() => reject(new Error('online users not received')), 3000);
+      memberSocket.once('project:online-users', (data) => {
+        clearTimeout(timer);
+        resolve(data);
+      });
       memberSocket.emit('project:online-users', { projectId });
-      setTimeout(() => reject(new Error('online users not received')), 3000);
     });
 
     expect(Array.isArray(onlineUsers.users)).toBe(true);
@@ -206,8 +224,11 @@ describe('WebSocket Messaging & File Events', () => {
 
   it('emits typing:stopped event', async () => {
     const typingStopped = new Promise((resolve, reject) => {
-      leadSocket.once('typing:stopped', resolve);
-      setTimeout(() => reject(new Error('typing:stopped not received')), 3000);
+      const timer = setTimeout(() => reject(new Error('typing:stopped not received')), 3000);
+      leadSocket.once('typing:stopped', (data) => {
+        clearTimeout(timer);
+        resolve(data);
+      });
     });
 
     memberSocket.emit('typing:stop', { projectId });
@@ -249,21 +270,30 @@ describe('WebSocket Messaging & File Events', () => {
 
     // Join room
     await new Promise((resolve, reject) => {
-      leaverSocket.once('project:joined', resolve);
+      const timer = setTimeout(() => reject(new Error('Join timeout')), 3000);
+      leaverSocket.once('project:joined', () => {
+        clearTimeout(timer);
+        resolve();
+      });
       leaverSocket.emit('project:join', { projectId });
-      setTimeout(() => reject(new Error('Join timeout')), 3000);
     });
 
     // Listen for user:left on lead socket
     const userLeft = new Promise((resolve, reject) => {
-      leadSocket.once('user:left', resolve);
-      setTimeout(() => reject(new Error('user:left not received')), 3000);
+      const timer = setTimeout(() => reject(new Error('user:left not received')), 3000);
+      leadSocket.once('user:left', (data) => {
+        clearTimeout(timer);
+        resolve(data);
+      });
     });
 
     // Listen for project:left confirmation
     const leftConfirm = new Promise((resolve, reject) => {
-      leaverSocket.once('project:left', resolve);
-      setTimeout(() => reject(new Error('project:left not received')), 3000);
+      const timer = setTimeout(() => reject(new Error('project:left not received')), 3000);
+      leaverSocket.once('project:left', (data) => {
+        clearTimeout(timer);
+        resolve(data);
+      });
     });
 
     leaverSocket.emit('project:leave', { projectId });
@@ -309,9 +339,12 @@ describe('WebSocket Messaging & File Events', () => {
 
     // Try to send message without joining room
     const errorPayload = await new Promise((resolve, reject) => {
-      noRoomSocket.once('error', resolve);
+      const timer = setTimeout(() => reject(new Error('No error emitted')), 3000);
+      noRoomSocket.once('error', (data) => {
+        clearTimeout(timer);
+        resolve(data);
+      });
       noRoomSocket.emit('message:send', { projectId, content: 'Should fail' });
-      setTimeout(() => reject(new Error('No error emitted')), 3000);
     });
 
     expect(errorPayload).toHaveProperty('message', 'Not in this project room');
@@ -372,8 +405,11 @@ describe('WebSocket Messaging & File Events', () => {
 
     // Listen for user:joined event
     const userJoined = new Promise((resolve, reject) => {
-      leadSocket.once('user:joined', resolve);
-      setTimeout(() => reject(new Error('user:joined not received')), 3000);
+      const timer = setTimeout(() => reject(new Error('user:joined not received')), 3000);
+      leadSocket.once('user:joined', (data) => {
+        clearTimeout(timer);
+        resolve(data);
+      });
     });
 
     // Connect and join
