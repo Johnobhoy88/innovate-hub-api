@@ -47,17 +47,17 @@
     "url": "git+https://github.com/Johnobhoy88/innovate-hub-api.git"
   },
   "dependencies": {
-    "bcryptjs": "^2.4.3",
-    "cors": "^2.8.5",
-    "dotenv": "^16.3.1",
-    "express": "^4.18.2",
+    "bcryptjs": "^3.0.3",
+    "cors": "^2.8.6",
+    "dotenv": "^17.3.1",
+    "express": "^5.2.1",
     "express-validator": "^7.0.1",
-    "helmet": "^7.1.0",
+    "helmet": "^8.1.0",
     "jsonwebtoken": "^9.0.2",
-    "multer": "^1.4.5-lts.1",
-    "socket.io": "^4.7.2",
-    "sql.js": "^1.10.3",
-    "uuid": "^9.0.1",
+    "multer": "^2.0.2",
+    "socket.io": "^4.8.3",
+    "sql.js": "^1.14.0",
+    "uuid": "^13.0.0",
     "winston": "^3.11.0"
   },
   "devDependencies": {
